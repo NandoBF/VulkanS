@@ -1,0 +1,144 @@
+cmake_minimum_required(VERSION 3.25)
+
+project(VulkanS VERSION 0.1 LANGUAGES C CXX)
+
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED True)
+set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
+
+if(DEFINED ENV{VULKAN_SDK})
+    list(APPEND CMAKE_PREFIX_PATH "$ENV{VULKAN_SDK}")
+endif()
+
+include(FetchContent)
+
+# --- GLM ---
+FetchContent_Declare(
+    glm
+    GIT_REPOSITORY https://github.com/g-truc/glm
+    GIT_TAG        1.0.1
+)
+FetchContent_MakeAvailable(glm)
+
+# --- TinyGLTF ---
+FetchContent_Declare(
+    tinygltf
+    GIT_REPOSITORY https://github.com/syoyo/tinygltf
+    GIT_TAG        v2.9.3 
+)
+FetchContent_MakeAvailable(tinygltf)
+
+# --- TinyObjLoader ---
+FetchContent_Declare(
+    tinyobjloader
+    GIT_REPOSITORY https://github.com/tinyobjloader/tinyobjloader
+    GIT_TAG        release     
+)
+FetchContent_MakeAvailable(tinyobjloader)
+
+# --- GLFW (Wayland) ---
+set(GLFW_BUILD_WAYLAND ON CACHE BOOL "" FORCE)
+set(GLFW_BUILD_X11 OFF CACHE BOOL "" FORCE)
+set(GLFW_BUILD_DOCS OFF CACHE BOOL "" FORCE)
+set(GLFW_INSTALL OFF CACHE BOOL "" FORCE)
+
+FetchContent_Declare(
+    glfw
+    GIT_REPOSITORY https://github.com/glfw/glfw
+    GIT_TAG        3.4
+)
+FetchContent_MakeAvailable(glfw)
+
+FetchContent_Declare(
+    slang_binary
+    URL https://github.com/shader-slang/slang/releases/download/v2026.1/slang-2026.1-linux-x86_64.tar.gz
+)
+FetchContent_MakeAvailable(slang_binary)
+
+
+add_library(Slang::slang SHARED IMPORTED GLOBAL)
+set_target_properties(Slang::slang PROPERTIES
+    INTERFACE_INCLUDE_DIRECTORIES "${slang_binary_SOURCE_DIR}/include"
+    
+    IMPORTED_LOCATION "${slang_binary_SOURCE_DIR}/lib/libslang.so"
+)
+
+
+
+
+# --- Find Packages ---
+find_package(Vulkan REQUIRED)
+find_package(Ktx REQUIRED) 
+
+
+
+file(GLOB_RECURSE ENGINE_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/src/*.cpp")
+add_library(VulkanEngine STATIC ${ENGINE_SOURCES})
+
+set(SLANGC_EXECUTABLE "${slang_binary_SOURCE_DIR}/bin/slangc")
+
+
+# shader compilation 
+function(add_slang_shader_target TARGET_NAME)
+    cmake_parse_arguments(PARSED_ARGS "" "" "SOURCES" ${ARGN})
+    set(SHADERS_OUT_DIR "${CMAKE_BINARY_DIR}/shaders")
+    add_custom_command(
+        OUTPUT ${SHADERS_OUT_DIR}
+        COMMAND ${CMAKE_COMMAND} -E make_directory ${SHADERS_OUT_DIR}
+    )
+    add_custom_command(
+        OUTPUT ${SHADERS_OUT_DIR}/slang.spv
+        COMMAND ${SLANGC_EXECUTABLE} ${PARSED_ARGS_SOURCES}
+                -target spirv 
+                -profile spirv_1_4  
+                -emit-spirv-directly
+                -entry vertMain -stage vertex
+                -entry fragMain -stage fragment
+                -o ${SHADERS_OUT_DIR}/slang.spv
+        WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
+        DEPENDS ${SHADERS_OUT_DIR} ${PARSED_ARGS_SOURCES}
+        COMMENT "Compiling Slang Shaders: ${PARSED_ARGS_SOURCES}"
+        VERBATIM
+    )
+    add_custom_target(${TARGET_NAME} DEPENDS ${SHADERS_OUT_DIR}/slang.spv)
+endfunction()
+
+
+
+
+target_include_directories(VulkanEngine PUBLIC 
+    ${CMAKE_CURRENT_SOURCE_DIR}/include
+    ${CMAKE_CURRENT_SOURCE_DIR}/src
+
+)
+
+target_link_libraries(VulkanEngine PRIVATE
+    Vulkan::Vulkan
+    glfw
+    glm::glm
+    tinygltf
+    tinyobjloader
+    KTX::ktx
+    Slang::slang
+)
+
+add_executable(VulkanS main.cpp)
+add_slang_shader_target(
+    VulkanShaders
+    SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/shaders/shader.slang"
+)
+
+add_dependencies(VulkanS VulkanShaders)
+
+target_link_libraries(VulkanS PRIVATE VulkanEngine)
+
+target_compile_features(VulkanS PRIVATE cxx_std_20)
+add_custom_command(TARGET VulkanS POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different
+    "${slang_binary_SOURCE_DIR}/lib/libslang.so"
+    $<TARGET_FILE_DIR:VulkanS>
+    COMMENT "Copying libslang.so to executable directory"
+)
+
+# Copy shaders/assets to build dir
+# file(COPY ${CMAKE_SOURCE_DIR}/assets DESTINATION ${CMAKE_BINARY_DIR}/assets)
