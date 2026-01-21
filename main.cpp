@@ -15,13 +15,15 @@ import vulkan_hpp;
 
 #define GLFW_INCLUDE_VULKAN
 #include <GLFW/glfw3.h>
+#include <glm/glm.hpp>
+#include <array>
 
 #include <iostream>
 #include <stdexcept>
 #include <cstdlib>
 
 constexpr uint32_t WIDTH = 800;
-constexpr uint32_t HEIGHT = 600;
+constexpr uint32_t HEIGHT = 800;
 constexpr int MAX_FRAMES_IN_FLIGHT = 2;
 
 static VKAPI_ATTR vk::Bool32 VKAPI_CALL debugCallback(vk::DebugUtilsMessageSeverityFlagBitsEXT severity, vk::DebugUtilsMessageTypeFlagsEXT type, const vk::DebugUtilsMessengerCallbackDataEXT *pCallbackData, void *);
@@ -44,6 +46,29 @@ constexpr bool enableValidationLayers = false;
 #else
 constexpr bool enableValidationLayers = true;
 #endif
+
+
+struct Vertex {
+    glm::vec2 pos;
+    glm::vec3 color;
+
+    static vk::VertexInputBindingDescription getBindingDescription() {
+        return {0, sizeof(Vertex), vk::VertexInputRate::eVertex};
+    }
+
+    static std::array<vk::VertexInputAttributeDescription, 2> getAttributeDescriptions(){
+        return {
+            vk::VertexInputAttributeDescription(0, 0, vk::Format::eR32G32Sfloat, offsetof(Vertex, pos)),
+            vk::VertexInputAttributeDescription(1, 0, vk::Format::eR32G32B32Sfloat, offsetof(Vertex, color))
+        };
+    }
+};
+
+const std::vector<Vertex> vertices = {
+    {{0.0f, -0.5f}, {1.0f, 1.0f, 1.0f}},
+    {{0.5f, 0.5f}, {0.0f, 1.0f, 0.0f}},
+    {{-0.5f, 0.5f}, {0.0f, 0.0f, 1.0f}}
+};
 
 
 class Triangle{
@@ -79,6 +104,8 @@ private:
     vk::raii::Pipeline graphicsPipeline             = nullptr;
 
     vk::raii::CommandPool commandPool               = nullptr;
+    vk::raii::Buffer vertexBuffer                   = nullptr;
+    vk::raii::DeviceMemory vertexBufferMemory       = nullptr;
     std::vector<vk::raii::CommandBuffer> commandBuffers;
 
     std::vector<vk::raii::Semaphore> presentCompleteSemaphores;
@@ -115,6 +142,7 @@ private:
         createImageViews();
         createGraphicsPipeline();
         createCommandPool();
+        createVertexBuffer();
         createCommandBuffers();
         createSyncObjects();
     }
@@ -423,8 +451,15 @@ private:
             .setModule(shaderModule).setPName("fragMain");
 
         vk::PipelineShaderStageCreateInfo shaderStages[] = {vertShaderStageInfo, fragShaderStageInfo};
+        auto bindingDescription = Vertex::getBindingDescription();
+        auto attributeDescriptions = Vertex::getAttributeDescriptions();
 
         vk::PipelineVertexInputStateCreateInfo vertexInputInfo;
+        vertexInputInfo.setVertexBindingDescriptionCount(1)
+            .setPVertexBindingDescriptions(&bindingDescription)
+            .setVertexAttributeDescriptionCount(attributeDescriptions.size())
+            .setPVertexAttributeDescriptions(attributeDescriptions.data());
+
         vk::PipelineInputAssemblyStateCreateInfo inputAssembly; 
         inputAssembly.setTopology(vk::PrimitiveTopology::eTriangleList);
 
@@ -488,8 +523,42 @@ private:
         commandBuffers = vk::raii::CommandBuffers(device, allocInfo); 
     }
 
+    uint32_t findMemoryType(uint32_t typeFilter, vk::MemoryPropertyFlags properties){
+        vk::PhysicalDeviceMemoryProperties memProperties = physicalDevice.getMemoryProperties();
+        for(uint32_t i = 0; i < memProperties.memoryTypeCount; i++){
+            if ((typeFilter & (1 << i)) && (memProperties.memoryTypes[i].propertyFlags & properties) == properties) { // check if bit is set to 1
+                return i;
+            }
+        }
+
+        throw std::runtime_error("Failed to find suitable memory type.");
+    }
+
+    void createVertexBuffer(){
+        vk::BufferCreateInfo bufferInfo;
+        bufferInfo.setSize(sizeof(vertices[0]) * vertices.size()) // size of buffer in bytes
+            .setUsage(vk::BufferUsageFlagBits::eVertexBuffer) // Multiple uses possible when or'ed
+            .setSharingMode(vk::SharingMode::eExclusive);
+
+        vertexBuffer = vk::raii::Buffer(device, bufferInfo);
+        vk::MemoryRequirements memRequirements = vertexBuffer.getMemoryRequirements();
+        vk::MemoryAllocateInfo memoryAllocateInfo(memRequirements.size,
+                                                  findMemoryType(memRequirements.memoryTypeBits, vk::MemoryPropertyFlagBits::eHostVisible | vk::MemoryPropertyFlagBits::eHostCoherent));
+        
+        vertexBufferMemory = vk::raii::DeviceMemory(device, memoryAllocateInfo);
+        vertexBuffer.bindMemory(*vertexBufferMemory, 0);
+
+        void* data = vertexBufferMemory.mapMemory(0, bufferInfo.size);
+        memcpy(data, vertices.data(), bufferInfo.size);
+        vertexBufferMemory.unmapMemory();
+
+    }
+
     void recordCommandBuffer(uint32_t imageIndex){
+
         auto &commandBuffer = commandBuffers[frameIndex];
+
+
         commandBuffer.begin( {} );
         transition_image_layout(
             imageIndex,
@@ -516,7 +585,9 @@ private:
             .setPColorAttachments(&attachmentInfo);
 
         commandBuffer.beginRendering(renderingInfo);
-        commandBuffer.bindPipeline(vk::PipelineBindPoint::eGraphics, graphicsPipeline);
+        commandBuffer.bindPipeline(vk::PipelineBindPoint::eGraphics, *graphicsPipeline);
+        commandBuffer.bindVertexBuffers(0, *vertexBuffer, {0});
+
         commandBuffer.setViewport(0, vk::Viewport(0.0f, 0.0f, static_cast<float>(swapChainExtent.width), static_cast<float>(swapChainExtent.height), 0.0f, 1.0f));
         commandBuffer.setScissor(0, vk::Rect2D(vk::Offset2D(0, 0), swapChainExtent));
 
