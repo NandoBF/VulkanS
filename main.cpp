@@ -22,6 +22,7 @@ import vulkan_hpp;
 
 constexpr uint32_t WIDTH = 800;
 constexpr uint32_t HEIGHT = 600;
+constexpr int MAX_FRAMES_IN_FLIGHT = 2;
 
 static VKAPI_ATTR vk::Bool32 VKAPI_CALL debugCallback(vk::DebugUtilsMessageSeverityFlagBitsEXT severity, vk::DebugUtilsMessageTypeFlagsEXT type, const vk::DebugUtilsMessengerCallbackDataEXT *pCallbackData, void *);
 static std::vector<char> readFile(const std::string& filename);
@@ -78,11 +79,14 @@ private:
     vk::raii::Pipeline graphicsPipeline             = nullptr;
 
     vk::raii::CommandPool commandPool               = nullptr;
-    vk::raii::CommandBuffer commandBuffer           = nullptr;
+    std::vector<vk::raii::CommandBuffer> commandBuffers;
 
-    vk::raii::Semaphore presentCompleteSemaphore    = nullptr;
-    vk::raii::Semaphore renderFinishedSemaphore     = nullptr;
-    vk::raii::Fence drawFence                       = nullptr;
+    std::vector<vk::raii::Semaphore> presentCompleteSemaphores;
+    std::vector<vk::raii::Semaphore> renderFinishedSemaphores;
+    std::vector<vk::raii::Fence> inFlightFences;
+
+    uint32_t frameIndex = 0;
+    bool frameBufferResized = false;
 
     void initWindow(){
         glfwInit();
@@ -91,6 +95,13 @@ private:
         glfwWindowHint(GLFW_DECORATED, GLFW_TRUE);
 
         window = glfwCreateWindow(WIDTH, HEIGHT, "Vulkan", nullptr, nullptr);
+        glfwSetWindowUserPointer(window, this);
+        glfwSetFramebufferSizeCallback(window, framebufferResizeCallback);
+    }
+
+    static void framebufferResizeCallback(GLFWwindow* window, int width, int height){
+        auto app = reinterpret_cast<Triangle*>(glfwGetWindowUserPointer(window));
+        app->frameBufferResized = true;
     }
 
 
@@ -104,7 +115,7 @@ private:
         createImageViews();
         createGraphicsPipeline();
         createCommandPool();
-        createCommandBuffer();
+        createCommandBuffers();
         createSyncObjects();
     }
 
@@ -374,6 +385,30 @@ private:
         }
     }
 
+    void cleanupSwapChain(){
+        swapChainImageViews.clear();
+        swapChain = nullptr;
+    }
+
+    void recreateSwapChain(){
+        int width = 0, height = 0;
+        glfwGetFramebufferSize(window, &width, &height);
+        while(width == 0 || height == 0){
+            glfwGetFramebufferSize(window, &width, &height);
+            glfwWaitEvents();
+        }
+
+
+        device.waitIdle();
+
+        cleanupSwapChain();
+
+        createSwapChain();
+        createImageViews();
+    }
+
+
+
     void createGraphicsPipeline(){
         vk::raii::ShaderModule shaderModule = createShaderModule(readFile("./shaders/slang.spv"));
 
@@ -443,15 +478,18 @@ private:
         commandPool = vk::raii::CommandPool(device, poolInfo);
     }
 
-    void createCommandBuffer(){
+    void createCommandBuffers(){
+        commandBuffers.clear();
+
         vk::CommandBufferAllocateInfo allocInfo;
         allocInfo.setCommandPool(commandPool)
-            .setLevel(vk::CommandBufferLevel::ePrimary).setCommandBufferCount(1);
+            .setLevel(vk::CommandBufferLevel::ePrimary).setCommandBufferCount(MAX_FRAMES_IN_FLIGHT);
 
-        commandBuffer = std::move(vk::raii::CommandBuffers(device, allocInfo).front());
+        commandBuffers = vk::raii::CommandBuffers(device, allocInfo); 
     }
 
     void recordCommandBuffer(uint32_t imageIndex){
+        auto &commandBuffer = commandBuffers[frameIndex];
         commandBuffer.begin( {} );
         transition_image_layout(
             imageIndex,
@@ -526,17 +564,21 @@ private:
             .setImageMemoryBarrierCount(1)
             .setPImageMemoryBarriers(&barrier);
 
-        commandBuffer.pipelineBarrier2(dependencyInfo);
+        commandBuffers[frameIndex].pipelineBarrier2(dependencyInfo);
     }
 
 
     void createSyncObjects() {
-        presentCompleteSemaphore = vk::raii::Semaphore(device, vk::SemaphoreCreateInfo());
-        renderFinishedSemaphore = vk::raii::Semaphore(device, vk::SemaphoreCreateInfo());
+        assert(presentCompleteSemaphores.empty() && renderFinishedSemaphores.empty() && inFlightFences.empty());
 
-        vk::FenceCreateInfo fenceInfo;
-        fenceInfo.setFlags(vk::FenceCreateFlagBits::eSignaled);
-        drawFence = vk::raii::Fence(device, fenceInfo);
+        for(size_t i = 0; i < swapChainImages.size(); i++){
+            renderFinishedSemaphores.emplace_back(device, vk::SemaphoreCreateInfo());
+        }
+
+        for(size_t i = 0; i < MAX_FRAMES_IN_FLIGHT; i++){
+            presentCompleteSemaphores.emplace_back(device, vk::SemaphoreCreateInfo());
+            inFlightFences.emplace_back(device, vk::FenceCreateInfo(vk::FenceCreateFlagBits::eSignaled));
+        }
     }
 
 
@@ -552,34 +594,62 @@ private:
     
     void drawFrame(){
 
-        auto fenceResult = device.waitForFences(*drawFence, vk::True, UINT64_MAX);
-        auto [result, imageIndex] = swapChain.acquireNextImage(UINT64_MAX, *presentCompleteSemaphore, nullptr);
+        auto fenceResult = device.waitForFences(*inFlightFences[frameIndex], vk::True, UINT64_MAX);
+        if (fenceResult != vk::Result::eSuccess) {
+            throw std::runtime_error("failed to wait for fence");
+        }
 
+
+        auto [result, imageIndex] = swapChain.acquireNextImage(UINT64_MAX, *presentCompleteSemaphores[frameIndex], nullptr);
+
+        // recreate swap chain when it becomes incompatible with the surface
+        if (result == vk::Result::eErrorOutOfDateKHR) {
+            recreateSwapChain();
+            return;
+        }
+
+        // can still be used but the surface doesnt match exactly
+        if (result != vk::Result::eSuccess && result != vk::Result::eSuboptimalKHR) {
+            assert(result == vk::Result::eTimeout || result == vk::Result::eNotReady);
+            throw std::runtime_error("Failed to acquire swap chain image!");
+        }
+
+        // reset only if we are actually doing something
+        device.resetFences(*inFlightFences[frameIndex]);
+
+        commandBuffers[frameIndex].reset();
         recordCommandBuffer(imageIndex);
-        device.resetFences(*drawFence);
 
         vk::PipelineStageFlags waitDestinationStageMask(vk::PipelineStageFlagBits::eColorAttachmentOutput);
 
-        const vk::SubmitInfo submitInfo(1, 
-                                    &*presentCompleteSemaphore,
+        const vk::SubmitInfo submitInfo(
+                                    1, 
+                                    &*presentCompleteSemaphores[frameIndex],
                                     &waitDestinationStageMask,
                                     1,
-                                    &*commandBuffer,
+                                    &*commandBuffers[frameIndex],
                                     1,
-                                    &*renderFinishedSemaphore);
+                                    &*renderFinishedSemaphores[imageIndex]);
 
-        graphicsQueue.submit(submitInfo, *drawFence);
+        graphicsQueue.submit(submitInfo, *inFlightFences[frameIndex]);
 
-        const vk::PresentInfoKHR presentInfoKHR(1, &*renderFinishedSemaphore, 1, &*swapChain, &imageIndex);
-
+        const vk::PresentInfoKHR presentInfoKHR(1, &*renderFinishedSemaphores[imageIndex], 1, &*swapChain, &imageIndex);
         result = presentsQueue.presentKHR(presentInfoKHR);
+
+        if (result == vk::Result::eErrorOutOfDateKHR ||
+            result == vk::Result::eSuboptimalKHR ||
+            frameBufferResized) {
+            frameBufferResized = false;
+            recreateSwapChain();
+        }
+
+        frameIndex = (frameIndex + 1) % MAX_FRAMES_IN_FLIGHT;
 
     }
 
 
     void cleanup() {
-        swapChainImageViews.clear();
-        swapChain.clear();
+        cleanupSwapChain();
 
         glfwDestroyWindow(window);
         glfwTerminate();
@@ -624,8 +694,6 @@ private:
         file.close();
         return buffer;
     }
-
-
 };
 
 
