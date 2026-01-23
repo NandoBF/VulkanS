@@ -16,12 +16,15 @@ import vulkan_hpp;
 #define GLFW_INCLUDE_VULKAN
 #include <GLFW/glfw3.h>
 #include <glm/glm.hpp>
+#include <glm/gtc/matrix_transform.hpp>
+#include <chrono>
 #include <array>
 
 #include <iostream>
 #include <stdexcept>
 #include <cstdlib>
 
+// TODO: Solve window size problem with hyprland 
 constexpr uint32_t WIDTH = 800;
 constexpr uint32_t HEIGHT = 800;
 constexpr int MAX_FRAMES_IN_FLIGHT = 2;
@@ -47,6 +50,11 @@ constexpr bool enableValidationLayers = false;
 constexpr bool enableValidationLayers = true;
 #endif
 
+struct UniformBufferObject {
+    glm::mat4 model;
+    glm::mat4 view;
+    glm::mat4 proj;
+};
 
 struct Vertex {
     glm::vec2 pos;
@@ -71,6 +79,7 @@ const std::vector<Vertex> vertices = {
     {{-0.5f, 0.5f}, {1.0f, 1.0f, 1.0f}}
 };
 
+// NOTE: If using more than 2¹⁶-1 vertices use uint32_t
 const std::vector<uint16_t> indices = {
     0, 1, 2, 2, 3, 0
 };
@@ -105,15 +114,21 @@ private:
 
     std::vector<vk::raii::ImageView> swapChainImageViews;
 
+    vk::raii::DescriptorSetLayout descriptorSetLayout = nullptr;
     vk::raii::PipelineLayout pipelineLayout         = nullptr;
     vk::raii::Pipeline graphicsPipeline             = nullptr;
 
     vk::raii::CommandPool commandPool               = nullptr;
+    vk::raii::DescriptorPool descriptorPool         = nullptr;
+    std::vector<vk::raii::DescriptorSet> descriptorSets;
 
     vk::raii::Buffer vertexBuffer                   = nullptr;
     vk::raii::DeviceMemory vertexBufferMemory       = nullptr;
     vk::raii::Buffer indexBuffer                    = nullptr;
     vk::raii::DeviceMemory indexBufferMemory        = nullptr;
+    std::vector<vk::raii::Buffer> uniformBuffers;
+    std::vector<vk::raii::DeviceMemory> uniformBuffersMemory;
+    std::vector<void*> uniformBuffersMapped;
     std::vector<vk::raii::CommandBuffer> commandBuffers;
 
     std::vector<vk::raii::Semaphore> presentCompleteSemaphores;
@@ -148,10 +163,14 @@ private:
         createLogicalDevice();
         createSwapChain();
         createImageViews();
+        createDescriptorSetLayout();
         createGraphicsPipeline();
         createCommandPool();
         createVertexBuffer();
         createIndexBuffer();
+        createUniformBuffers();
+        createDescriptorPool();
+        createDescriptorSets();
         createCommandBuffers();
         createSyncObjects();
     }
@@ -422,6 +441,15 @@ private:
         }
     }
 
+    void createDescriptorSetLayout(){
+        vk::DescriptorSetLayoutBinding uboLayoutBinding(0, vk::DescriptorType::eUniformBuffer, 1, vk::ShaderStageFlagBits::eVertex, nullptr);
+
+        vk::DescriptorSetLayoutCreateInfo layoutInfo({}, 1, &uboLayoutBinding);
+        descriptorSetLayout = vk::raii::DescriptorSetLayout(device, layoutInfo);
+    }
+
+
+
     void cleanupSwapChain(){
         swapChainImageViews.clear();
         swapChain = nullptr;
@@ -475,11 +503,8 @@ private:
         vk::PipelineViewportStateCreateInfo viewportState;
         viewportState.setViewportCount(1).setScissorCount(1);
 
-        vk::PipelineRasterizationStateCreateInfo rasterizer;
-        rasterizer.setDepthClampEnable(vk::False).setRasterizerDiscardEnable(vk::False).setPolygonMode(vk::PolygonMode::eFill)
-            .setCullMode(vk::CullModeFlagBits::eBack).setFrontFace(vk::FrontFace::eClockwise).setDepthBiasEnable(vk::False)
-            .setDepthBiasSlopeFactor(1.0f).setLineWidth(1.0f);
-
+        vk::PipelineRasterizationStateCreateInfo rasterizer({}, vk::False, vk::False, vk::PolygonMode::eFill, vk::CullModeFlagBits::eBack, vk::FrontFace::eCounterClockwise, vk::False, 0.0f, 0.0f, 1.0f, 1.0f);
+        
         vk::PipelineMultisampleStateCreateInfo multisampling;
         multisampling.setRasterizationSamples(vk::SampleCountFlagBits::e1).setSampleShadingEnable(vk::False);
 
@@ -497,7 +522,9 @@ private:
         dynamicState.setDynamicStateCount(static_cast<uint32_t>(dynamicStates.size())).setPDynamicStates(dynamicStates.data());
 
 		vk::PipelineLayoutCreateInfo pipelineLayoutInfo;
-        pipelineLayoutInfo.setSetLayoutCount(0).setPushConstantRangeCount(0);
+        pipelineLayoutInfo.setSetLayoutCount(1)
+            .setPSetLayouts(&*descriptorSetLayout)
+            .setPushConstantRangeCount(0);
 		pipelineLayout = vk::raii::PipelineLayout(device, pipelineLayoutInfo);
 
         vk::StructureChain<vk::GraphicsPipelineCreateInfo, vk::PipelineRenderingCreateInfo> pipelineCreateInfoChain(
@@ -593,6 +620,7 @@ private:
 
     }
 
+    // NOTE: When using multiple buffers they should only be 1 buffer and use them by offset because of cache localization
     void createIndexBuffer(){
         vk::DeviceSize bufferSize = sizeof(indices[0]) * indices.size();
 
@@ -606,12 +634,56 @@ private:
         memcpy(data, indices.data(), (size_t)bufferSize);
         stagingBufferMemory.unmapMemory();
 
+        
         createBuffer(bufferSize, 
                      vk::BufferUsageFlagBits::eTransferDst | vk::BufferUsageFlagBits::eIndexBuffer,
                      vk::MemoryPropertyFlagBits::eDeviceLocal,
                      indexBuffer, indexBufferMemory);
 
         copyBuffer(stagingBuffer, indexBuffer, bufferSize);
+    }
+
+    void createUniformBuffers(){
+        uniformBuffers.clear();
+        uniformBuffersMemory.clear();
+        uniformBuffersMapped.clear();
+
+        for(size_t i = 0; i < MAX_FRAMES_IN_FLIGHT; i++){
+            vk::DeviceSize bufferSize = sizeof(UniformBufferObject);
+            vk::raii::Buffer buffer({});
+            vk::raii::DeviceMemory bufferMem({});
+            createBuffer(bufferSize, vk::BufferUsageFlagBits::eUniformBuffer, vk::MemoryPropertyFlagBits::eHostVisible | vk::MemoryPropertyFlagBits::eHostCoherent, buffer, bufferMem);
+            uniformBuffers.emplace_back(std::move(buffer));
+            uniformBuffersMemory.emplace_back(std::move(bufferMem));
+            uniformBuffersMapped.emplace_back(uniformBuffersMemory[i].mapMemory(0, bufferSize));
+        }
+    }
+
+    void createDescriptorPool(){
+        vk::DescriptorPoolSize poolSize(vk::DescriptorType::eUniformBuffer, MAX_FRAMES_IN_FLIGHT);
+        vk::DescriptorPoolCreateInfo poolInfo(vk::DescriptorPoolCreateFlagBits::eFreeDescriptorSet, MAX_FRAMES_IN_FLIGHT, 1, &poolSize);
+
+        descriptorPool = vk::raii::DescriptorPool(device, poolInfo);
+    }
+
+    void createDescriptorSets() {
+        std::vector<vk::DescriptorSetLayout> layouts(MAX_FRAMES_IN_FLIGHT, *descriptorSetLayout);
+        vk::DescriptorSetAllocateInfo allocInfo(descriptorPool,
+                                                static_cast<uint32_t>(layouts.size()),
+                                                layouts.data());
+        
+        descriptorSets.clear();
+        descriptorSets = device.allocateDescriptorSets(allocInfo);
+
+        for(size_t i = 0; i < MAX_FRAMES_IN_FLIGHT; i++) {
+            vk::DescriptorBufferInfo bufferInfo(uniformBuffers[i], 0, sizeof(UniformBufferObject));
+            vk::WriteDescriptorSet descriptorWrite;
+            descriptorWrite.setDstSet(descriptorSets[i])
+                .setDstBinding(0).setDstArrayElement(0).setDescriptorCount(1)
+                .setDescriptorType(vk::DescriptorType::eUniformBuffer)
+                .setPBufferInfo(&bufferInfo);
+            device.updateDescriptorSets(descriptorWrite, {});
+        }
     }
 
     void recordCommandBuffer(uint32_t imageIndex){
@@ -654,6 +726,7 @@ private:
         commandBuffer.setViewport(0, vk::Viewport(0.0f, 0.0f, static_cast<float>(swapChainExtent.width), static_cast<float>(swapChainExtent.height), 0.0f, 1.0f));
         commandBuffer.setScissor(0, vk::Rect2D(vk::Offset2D(0, 0), swapChainExtent));
 
+        commandBuffer.bindDescriptorSets(vk::PipelineBindPoint::eGraphics, pipelineLayout, 0, *descriptorSets[frameIndex], nullptr);
         commandBuffer.drawIndexed(indices.size(), 1, 0, 0, 0);
 
         commandBuffer.endRendering();
@@ -751,6 +824,8 @@ private:
         // reset only if we are actually doing something
         device.resetFences(*inFlightFences[frameIndex]);
 
+        updateUniformBuffer(frameIndex);
+
         commandBuffers[frameIndex].reset();
         recordCommandBuffer(imageIndex);
 
@@ -779,6 +854,24 @@ private:
 
         frameIndex = (frameIndex + 1) % MAX_FRAMES_IN_FLIGHT;
 
+    }
+
+    void updateUniformBuffer(uint32_t currentImage){
+        static auto startTime = std::chrono::high_resolution_clock::now();
+        auto currentTime = std::chrono::high_resolution_clock::now();
+        float time = std::chrono::duration<float, std::chrono::seconds::period>(currentTime - startTime).count();
+
+        UniformBufferObject ubo;
+        ubo.model = rotate(glm::mat4(1.0f), time * glm::radians(90.0f), glm::vec3(0.0f, 0.0f, 1.0f));
+        ubo.view = lookAt(glm::vec3(2.0f, 2.0f, 2.0f), glm::vec3(0., 0., 0.), glm::vec3(0., 0., 1.));
+        ubo.proj = glm::perspective(glm::radians(45.0f),
+                                    static_cast<float>(swapChainExtent.width) / static_cast<float>(swapChainExtent.height),
+                                    0.1f, // near plane
+                                    10.0f // far plane
+                                    );
+        ubo.proj[1][1] *= -1;
+
+        memcpy(uniformBuffersMapped[currentImage], &ubo, sizeof(ubo));
     }
 
 
