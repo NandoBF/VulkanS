@@ -36,6 +36,13 @@ FetchContent_Declare(
 )
 FetchContent_MakeAvailable(tinyobjloader)
 
+FetchContent_Declare(
+    stb
+    GIT_REPOSITORY  https://github.com/nothings/stb.git
+    GIT_TAG         master
+)
+FetchContent_MakeAvailable(stb)
+
 # --- GLFW (Wayland) ---
 set(GLFW_BUILD_WAYLAND ON CACHE BOOL "" FORCE)
 set(GLFW_BUILD_X11 OFF CACHE BOOL "" FORCE)
@@ -130,6 +137,7 @@ add_slang_shader_target(
 
 add_dependencies(VulkanS VulkanShaders)
 
+target_include_directories(VulkanS PRIVATE "${stb_SOURCE_DIR}")
 target_link_libraries(VulkanS PRIVATE VulkanEngine)
 
 target_compile_features(VulkanS PRIVATE cxx_std_20)
