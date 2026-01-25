@@ -15,12 +15,18 @@ import vulkan_hpp;
 
 #define GLFW_INCLUDE_VULKAN
 #define STB_IMAGE_IMPLEMENTATION
+#define GLM_FORCE_DEPTH_ZERO_TO_ONE
+#define GLM_ENABLE_EXPERIMENTAL
+#define TINYOBJLOADER_IMPLEMENTATION
+#include <tiny_obj_loader.h>
 #include <GLFW/glfw3.h>
 #include <glm/glm.hpp>
 #include <glm/gtc/matrix_transform.hpp>
+#include <glm/gtx/hash.hpp>
 #include <chrono>
 #include <array>
 #include <stb_image.h>
+#include <unordered_map>
 
 #include <iostream>
 #include <stdexcept>
@@ -29,6 +35,8 @@ import vulkan_hpp;
 // TODO: Solve window size problem with hyprland 
 constexpr uint32_t WIDTH = 800;
 constexpr uint32_t HEIGHT = 800;
+const std::string MODEL_PATH = "../models/viking_room.obj";
+const std::string TEXTURE_PATH = "../textures/viking_room.png";
 constexpr int MAX_FRAMES_IN_FLIGHT = 2;
 
 static VKAPI_ATTR vk::Bool32 VKAPI_CALL debugCallback(vk::DebugUtilsMessageSeverityFlagBitsEXT severity, vk::DebugUtilsMessageTypeFlagsEXT type, const vk::DebugUtilsMessengerCallbackDataEXT *pCallbackData, void *);
@@ -59,7 +67,7 @@ struct UniformBufferObject {
 };
 
 struct Vertex {
-    glm::vec2 pos;
+    glm::vec3 pos;
     glm::vec3 color;
     glm::vec2 texCoord;
 
@@ -69,23 +77,26 @@ struct Vertex {
 
     static std::array<vk::VertexInputAttributeDescription, 3> getAttributeDescriptions(){
         return {
-            vk::VertexInputAttributeDescription(0, 0, vk::Format::eR32G32Sfloat, offsetof(Vertex, pos)),
+            vk::VertexInputAttributeDescription(0, 0, vk::Format::eR32G32B32Sfloat, offsetof(Vertex, pos)),
             vk::VertexInputAttributeDescription(1, 0, vk::Format::eR32G32B32Sfloat, offsetof(Vertex, color)),
             vk::VertexInputAttributeDescription(2, 0, vk::Format::eR32G32Sfloat, offsetof(Vertex, texCoord))
         };
     }
-};
-const std::vector<Vertex> vertices = {
-    {{-0.5f, -0.5f}, {1.0f, 0.0f, 0.0f}, {1.0f, 0.0f}},
-    {{0.5f, -0.5f}, {0.0f, 1.0f, 0.0f}, {0.0f, 0.0f}},
-    {{0.5f, 0.5f}, {0.0f, 0.0f, 1.0f}, {0.0f, 1.0f}},
-    {{-0.5f, 0.5f}, {1.0f, 1.0f, 1.0f}, {1.0f, 1.0f}}
+
+    bool operator==(const Vertex& other) const {
+        return pos == other.pos && color == other.color && texCoord == other.texCoord;
+    }
 };
 
-// NOTE: If using more than 2¹⁶-1 vertices use uint32_t
-const std::vector<uint16_t> indices = {
-    0, 1, 2, 2, 3, 0
-};
+namespace std {
+    template<> struct hash<Vertex> {
+        size_t operator()(Vertex const& vertex) const {
+            return ((hash<glm::vec3>()(vertex.pos) ^
+                    (hash<glm::vec3>()(vertex.color) << 1)) >> 1) ^
+                    (hash<glm::vec2>()(vertex.texCoord) << 1 );
+        }  
+    };
+}
 
 
 class Triangle{
@@ -125,6 +136,9 @@ private:
     vk::raii::DescriptorPool descriptorPool         = nullptr;
     std::vector<vk::raii::DescriptorSet> descriptorSets;
 
+
+    std::vector<Vertex> vertices;
+    std::vector<uint32_t> indices;
     vk::raii::Buffer vertexBuffer                   = nullptr;
     vk::raii::DeviceMemory vertexBufferMemory       = nullptr;
     vk::raii::Buffer indexBuffer                    = nullptr;
@@ -141,11 +155,17 @@ private:
     uint32_t frameIndex = 0;
     bool frameBufferResized = false;
 
+    // depth
+    vk::raii::Image depthImage                      = nullptr;
+    vk::raii::DeviceMemory depthImageMemory         = nullptr;
+    vk::raii::ImageView depthImageView              = nullptr;
+
     // images
     vk::raii::Image textureImage                    = nullptr;
     vk::raii::DeviceMemory textureImageMemory       = nullptr;
     vk::raii::ImageView textureImageView            = nullptr;
     vk::raii::Sampler textureSampler                = nullptr;
+
 
     void initWindow(){
         glfwInit();
@@ -175,9 +195,11 @@ private:
         createDescriptorSetLayout();
         createGraphicsPipeline();
         createCommandPool();
+        createDepthResources();
         createTextureImage();
         createTextureImageView();
         createTextureSampler();
+        loadModel();
         createVertexBuffer();
         createIndexBuffer();
         createUniformBuffers();
@@ -473,7 +495,6 @@ private:
 
     void recreateSwapChain(){
         int width = 0, height = 0;
-        glfwGetFramebufferSize(window, &width, &height);
         while(width == 0 || height == 0){
             glfwGetFramebufferSize(window, &width, &height);
             glfwWaitEvents();
@@ -486,6 +507,7 @@ private:
 
         createSwapChain();
         createImageViews();
+        createDepthResources();
     }
 
 
@@ -531,6 +553,11 @@ private:
 		vk::PipelineColorBlendStateCreateInfo colorBlending;
         colorBlending.setLogicOpEnable(vk::False).setLogicOp(vk::LogicOp::eCopy).setAttachmentCount(1).setPAttachments(&colorBlendAttachment);
 
+        vk::PipelineDepthStencilStateCreateInfo depthStencil;
+        depthStencil.setDepthTestEnable(vk::True).setDepthWriteEnable(vk::True)
+            .setDepthCompareOp(vk::CompareOp::eLess).setDepthBoundsTestEnable(vk::False)
+            .setStencilTestEnable(vk::False);
+
 		std::vector dynamicStates = {
 		    vk::DynamicState::eViewport,
 		    vk::DynamicState::eScissor};
@@ -543,14 +570,17 @@ private:
             .setPushConstantRangeCount(0);
 		pipelineLayout = vk::raii::PipelineLayout(device, pipelineLayoutInfo);
 
+        vk::Format depthFormat = findDepthFormat();
+
         vk::StructureChain<vk::GraphicsPipelineCreateInfo, vk::PipelineRenderingCreateInfo> pipelineCreateInfoChain(
             vk::GraphicsPipelineCreateInfo()
                 .setStageCount(2).setPStages(shaderStages).setPVertexInputState(&vertexInputInfo).setPInputAssemblyState(&inputAssembly)
-                .setPViewportState(&viewportState).setPRasterizationState(&rasterizer).setPMultisampleState(&multisampling)
+                .setPViewportState(&viewportState).setPRasterizationState(&rasterizer).setPMultisampleState(&multisampling).setPDepthStencilState(&depthStencil)
                 .setPColorBlendState(&colorBlending).setPDynamicState(&dynamicState).setLayout(pipelineLayout).setRenderPass(nullptr),
 
             vk::PipelineRenderingCreateInfo()
                 .setColorAttachmentCount(1).setPColorAttachmentFormats(&swapChainImageFormat)
+            .setDepthAttachmentFormat(depthFormat)
         );
         
         graphicsPipeline = vk::raii::Pipeline(device, nullptr, pipelineCreateInfoChain.get<vk::GraphicsPipelineCreateInfo>());
@@ -579,11 +609,49 @@ private:
         imageMemory = vk::raii::DeviceMemory(device, allocInfo);
         image.bindMemory(imageMemory, 0);
     }
+
+
+    vk::Format findSupportedFormat(const std::vector<vk::Format>& candidates, vk::ImageTiling tiling, vk::FormatFeatureFlags features){
+        for(const auto format : candidates) {
+            vk::FormatProperties props = physicalDevice.getFormatProperties(format);
+            if (tiling == vk::ImageTiling::eLinear && 
+                (props.linearTilingFeatures & features) == features) {
+                return format;
+            }
+
+            if (tiling == vk::ImageTiling::eOptimal && 
+                (props.optimalTilingFeatures & features) == features) {
+                return format;
+            } 
+        }
+
+        throw std::runtime_error("Failed to find supported format!");
+    }
+
+    vk::Format findDepthFormat(){
+        return findSupportedFormat(
+            {vk::Format::eD32Sfloat, vk::Format::eD32SfloatS8Uint, vk::Format::eD24UnormS8Uint},
+            vk::ImageTiling::eOptimal,
+            vk::FormatFeatureFlagBits::eDepthStencilAttachment
+        );
+    }
+
+    bool hasStencilComponent(vk::Format format){
+        return format == vk::Format::eD32SfloatS8Uint || format == vk::Format::eD24UnormS8Uint;
+    }
+    
+    void createDepthResources(){
+        vk::Format depthFormat = findDepthFormat();
+        createImage(swapChainExtent.width, swapChainExtent.height, depthFormat, vk::ImageTiling::eOptimal, vk::ImageUsageFlagBits::eDepthStencilAttachment, vk::MemoryPropertyFlagBits::eDeviceLocal, depthImage, depthImageMemory);
+        depthImageView = createImageView(depthImage, depthFormat, vk::ImageAspectFlagBits::eDepth); 
+    }
+
+
     
     void createTextureImage(){
         int texWidth, texHeight, texChannels;
 
-        stbi_uc* pixels = stbi_load("../textures/texture.jpg", &texWidth, &texHeight, &texChannels, STBI_rgb_alpha);
+        stbi_uc* pixels = stbi_load(TEXTURE_PATH.c_str(), &texWidth, &texHeight, &texChannels, STBI_rgb_alpha);
         vk::DeviceSize imageSize = texWidth * texHeight * 4;
 
         if (!pixels){
@@ -609,6 +677,7 @@ private:
 
     }
 
+    // NOTE: This function uses legacy code (vkCmdPipelineBarrier) instead of (vkCmdPipelineBarrier2). When refactoring delete this one and keep transition_image_layout.
     void transitionImageLayout(const vk::raii::Image& image, vk::ImageLayout oldLayout, vk::ImageLayout newLayout){
         auto commandBuffer = beginSingleTimeCommands();
 
@@ -669,17 +738,17 @@ private:
         graphicsQueue.waitIdle();
     }
 
-    vk::raii::ImageView createImageView(vk::raii::Image& image, vk::Format format){
+    vk::raii::ImageView createImageView(vk::raii::Image& image, vk::Format format, vk::ImageAspectFlags aspectFlags){
         vk::ImageViewCreateInfo viewInfo;
         viewInfo.setImage(image).setViewType(vk::ImageViewType::e2D)
             .setFormat(format)
-            .setSubresourceRange(vk::ImageSubresourceRange(vk::ImageAspectFlagBits::eColor, 0, 1, 0, 1));
+            .setSubresourceRange(vk::ImageSubresourceRange(aspectFlags, 0, 1, 0, 1));
         return vk::raii::ImageView(device, viewInfo);
     }
 
 
     void createTextureImageView(){
-        textureImageView = createImageView(textureImage, vk::Format::eR8G8B8A8Srgb);
+        textureImageView = createImageView(textureImage, vk::Format::eR8G8B8A8Srgb, vk::ImageAspectFlagBits::eColor);
     }
 
     void createTextureSampler(){
@@ -695,6 +764,47 @@ private:
 
         textureSampler = vk::raii::Sampler(device, samplerInfo);
 
+    }
+
+    void loadModel(){
+        tinyobj::attrib_t attrib;
+        std::vector<tinyobj::shape_t> shapes;
+        std::vector<tinyobj::material_t> materials;
+        std::string warn, err;
+
+        if(!tinyobj::LoadObj(&attrib, &shapes, &materials, &warn, &err, MODEL_PATH.c_str())){
+            throw std::runtime_error(warn + err);
+        }
+
+        std::unordered_map<Vertex, uint32_t> uniqueVertices{};
+
+        for (const auto& shape : shapes){
+            for(const auto& index : shape.mesh.indices){
+                Vertex vertex{};
+                vertex.pos = {
+                    attrib.vertices[3 * index.vertex_index + 0],
+                    attrib.vertices[3 * index.vertex_index + 1],
+                    attrib.vertices[3 * index.vertex_index + 2]
+                };
+
+                vertex.texCoord = {
+                    attrib.texcoords[2 * index.texcoord_index + 0],
+                    1.0f - attrib.texcoords[2 * index.texcoord_index + 1]
+                };
+
+                vertex.color = {1.0f, 1.0f, 1.0f};
+
+                //vertices.push_back(vertex);
+
+                if(!uniqueVertices.contains(vertex)){
+                    uniqueVertices[vertex] = static_cast<uint32_t>(vertices.size());
+                    vertices.push_back(vertex);
+                }
+                indices.push_back(uniqueVertices[vertex]);
+            }
+        }
+
+        std::cout << "Cleaned Vertices Number: " << vertices.size() << std::endl;
     }
 
 
@@ -852,16 +962,30 @@ private:
 
         commandBuffer.begin( {} );
         transition_image_layout(
-            imageIndex,
+            swapChainImages[imageIndex],
             vk::ImageLayout::eUndefined,
             vk::ImageLayout::eColorAttachmentOptimal,
             {},
             vk::AccessFlagBits2::eColorAttachmentWrite,
             vk::PipelineStageFlagBits2::eColorAttachmentOutput,
-            vk::PipelineStageFlagBits2::eColorAttachmentOutput
+            vk::PipelineStageFlagBits2::eColorAttachmentOutput,
+            vk::ImageAspectFlagBits::eColor
+        );
+
+        // new transition for depth image
+        transition_image_layout(
+            *depthImage,
+            vk::ImageLayout::eUndefined,
+            vk::ImageLayout::eDepthAttachmentOptimal,
+            vk::AccessFlagBits2::eDepthStencilAttachmentWrite,
+            vk::AccessFlagBits2::eDepthStencilAttachmentWrite,
+            vk::PipelineStageFlagBits2::eEarlyFragmentTests | vk::PipelineStageFlagBits2::eLateFragmentTests,
+            vk::PipelineStageFlagBits2::eEarlyFragmentTests | vk::PipelineStageFlagBits2::eLateFragmentTests,
+            vk::ImageAspectFlagBits::eDepth
         );
 
         vk::ClearValue clearColor = vk::ClearColorValue(0.0f, 0.0f, 0.0f, 1.0f);
+        vk::ClearValue clearDepth = vk::ClearDepthStencilValue(1.0f, 0);
         vk::RenderingAttachmentInfo attachmentInfo;
         attachmentInfo.setImageView(swapChainImageViews[imageIndex])
             .setImageLayout(vk::ImageLayout::eColorAttachmentOptimal)
@@ -869,18 +993,27 @@ private:
             .setStoreOp(vk::AttachmentStoreOp::eStore)
             .setClearValue(clearColor);
 
+        vk::RenderingAttachmentInfo depthAttachmentInfo;
+        depthAttachmentInfo.setImageView(depthImageView)
+            .setImageLayout(vk::ImageLayout::eDepthAttachmentOptimal)
+            .setLoadOp(vk::AttachmentLoadOp::eClear)
+            .setStoreOp(vk::AttachmentStoreOp::eDontCare)
+            .setClearValue(clearDepth);
+
         vk::RenderingInfo renderingInfo;
         renderingInfo.setRenderArea(vk::Rect2D({0,0}, swapChainExtent))
             .setLayerCount(1)
             .setColorAttachmentCount(1)
-            .setPColorAttachments(&attachmentInfo);
+            .setPColorAttachments(&attachmentInfo)
+            .setPDepthAttachment(&depthAttachmentInfo);
+
 
         commandBuffer.beginRendering(renderingInfo);
 
         // binds
         commandBuffer.bindPipeline(vk::PipelineBindPoint::eGraphics, *graphicsPipeline);
         commandBuffer.bindVertexBuffers(0, *vertexBuffer, {0});
-        commandBuffer.bindIndexBuffer(*indexBuffer, 0, vk::IndexType::eUint16);
+        commandBuffer.bindIndexBuffer(*indexBuffer, 0, vk::IndexType::eUint32);
 
         commandBuffer.setViewport(0, vk::Viewport(0.0f, 0.0f, static_cast<float>(swapChainExtent.width), static_cast<float>(swapChainExtent.height), 0.0f, 1.0f));
         commandBuffer.setScissor(0, vk::Rect2D(vk::Offset2D(0, 0), swapChainExtent));
@@ -891,25 +1024,29 @@ private:
         commandBuffer.endRendering();
 
         transition_image_layout(
-            imageIndex,
+            swapChainImages[imageIndex],
             vk::ImageLayout::eColorAttachmentOptimal,
             vk::ImageLayout::ePresentSrcKHR,
             vk::AccessFlagBits2::eColorAttachmentWrite,
             {},
             vk::PipelineStageFlagBits2::eColorAttachmentOutput,
-            vk::PipelineStageFlagBits2::eBottomOfPipe
+            vk::PipelineStageFlagBits2::eBottomOfPipe,
+            vk::ImageAspectFlagBits::eColor
         );
+
+
         commandBuffer.end();
     }
 
     void transition_image_layout(
-        uint32_t imageIndex,
+        vk::Image image,
         vk::ImageLayout oldLayout,
         vk::ImageLayout newLayout,
         vk::AccessFlags2 srcAccessMask,
         vk::AccessFlags2 dstAccessMask,
         vk::PipelineStageFlags2 srcStageMask,
-        vk::PipelineStageFlags2 dstStageMask
+        vk::PipelineStageFlags2 dstStageMask,
+        vk::ImageAspectFlags imageAspectFlags
     ){
 
 
@@ -922,8 +1059,8 @@ private:
             .setNewLayout(newLayout)
             .setSrcQueueFamilyIndex(VK_QUEUE_FAMILY_IGNORED)
             .setDstQueueFamilyIndex(VK_QUEUE_FAMILY_IGNORED)
-            .setImage(swapChainImages[imageIndex])
-            .setSubresourceRange(vk::ImageSubresourceRange(vk::ImageAspectFlagBits::eColor, 0,1,0,1));
+            .setImage(image)
+            .setSubresourceRange(vk::ImageSubresourceRange(imageAspectFlags, 0,1,0,1));
 
         vk::DependencyInfo dependencyInfo;
         dependencyInfo.setDependencyFlags({})
