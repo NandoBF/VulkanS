@@ -1,0 +1,132 @@
+#pragma once
+#include <glm/gtc/matrix_transform.hpp>
+#include <glm/gtc/quaternion.hpp>
+#include "core/resources.h"
+
+class Entity;
+
+class ComponentTypeIDSystem{
+private:
+    static size_t nextTypeID;
+
+public:
+    template<typename T>
+    static size_t GetTypeID();
+
+};
+
+
+
+/**
+ * @class Component
+ * @brief Components are an inherent part of the engine. Made to promote code reusability. Components are identified by a TypeID that is dictated by the ComponentTypeIDSystem class.
+ *
+ */
+class Component{
+public:
+    enum class State {
+        Uninitialized,
+        Initializing,
+        Active,
+        Destroying,
+        Destroyed
+    };
+
+protected:
+    State state = State::Uninitialized;
+    Entity* owner = nullptr;
+
+    virtual void OnInitialize() {}
+    virtual void OnDestroy() {}
+    virtual void Update(float deltaTime) {}
+    virtual void Render() {}
+
+    friend class Entity;
+
+public:
+    virtual ~Component();
+
+    template<typename T>
+    static size_t GetTypeID(){ return ComponentTypeIDSystem::GetTypeID<T>(); }
+
+    void Initialize();
+    void Destroy();
+
+    bool IsActive() const { return state == State::Active; }
+    void SetOwner(Entity* entity) { owner = entity; }
+    Entity* GetOwner() const { return owner; }
+};
+
+class TransformComponent : public Component {
+private:
+    glm::vec3 position  = glm::vec3(0.0f);
+    glm::quat rotation  = glm::quat(1.0f, 0.0f, 0.0f, 0.0f);
+    glm::vec3 scale     = glm::vec3(1.0f);
+    
+    // cached
+    mutable glm::mat4 transformMatrix   = glm::mat4(1.0f);
+    mutable bool transformDirty         = true; // true when transformMatrix needs to be updated
+    //
+public:    
+
+    TransformComponent(glm::vec3 pos, glm::quat rot, glm::vec3 s) 
+    : position(pos), rotation(rot), scale(s) {}
+    void SetPosition(const glm::vec3& pos);
+    void SetRotation(const glm::quat& rot);
+    void SetScale(const glm::vec3& s);
+
+    const glm::vec3& GetPosition() const { return position; }
+    const glm::quat& GetRotation() const { return rotation; }
+    const glm::vec3& GetScale() const { return scale; }
+
+    glm::mat4 GetTransformMatrix();
+};
+
+
+
+class MeshComponent : public Component {
+private:
+    Mesh* mesh          = nullptr;
+    Material* material  = nullptr;
+
+public:
+    MeshComponent(Mesh* m, Material* mat) : mesh(m), material(mat) {}
+    void SetMesh(Mesh* m) { mesh = m; }
+    void SetMaterial(Material* mat) { material = mat; }
+
+    Mesh* GetMesh() const { return mesh; }
+    Material* GetMaterial() const { return material; }
+
+    void Render() override;
+};
+
+
+class Entity {
+private:
+    std::string name;
+    bool active = true;
+
+    std::vector<std::unique_ptr<Component>> components;
+std::unordered_map<size_t, Component*> componentMap;
+
+public:
+    explicit Entity(const std::string& entityName) : name(entityName){}
+
+    const std::string& getName() const { return name; }
+    bool IsActive() const { return active; }
+    void SetActive(bool isActive) { active = isActive; } 
+
+    void Initialize();
+    void Update(float deltaTime);
+    void Render();
+
+    template<typename T, typename... Args>
+    T* AddComponent(Args&&... args);
+
+    template<typename T>
+    T* GetComponent();
+
+    template<typename T>
+    bool RemoveComponent();
+    
+};

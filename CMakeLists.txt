@@ -115,11 +115,13 @@ endfunction()
 
 target_include_directories(VulkanEngine PUBLIC 
     ${CMAKE_CURRENT_SOURCE_DIR}/include
+    ${CMAKE_CURRENT_SOURCE_DIR}/include/core
     ${CMAKE_CURRENT_SOURCE_DIR}/src
+    "${stb_SOURCE_DIR}"
 
 )
 
-target_link_libraries(VulkanEngine PRIVATE
+target_link_libraries(VulkanEngine PUBLIC 
     Vulkan::Vulkan
     glfw
     glm::glm
@@ -129,7 +131,9 @@ target_link_libraries(VulkanEngine PRIVATE
     Slang::slang
 )
 
-add_executable(VulkanS main.cpp)
+add_executable(VulkanS 
+    main.cpp
+)
 add_slang_shader_target(
     VulkanShaders
     SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/shaders/shader.slang"
@@ -137,7 +141,6 @@ add_slang_shader_target(
 
 add_dependencies(VulkanS VulkanShaders)
 
-target_include_directories(VulkanS PRIVATE "${stb_SOURCE_DIR}")
 target_link_libraries(VulkanS PRIVATE VulkanEngine)
 
 target_compile_features(VulkanS PRIVATE cxx_std_20)

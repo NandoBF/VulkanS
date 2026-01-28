@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <ostream>
 #include <vulkan/vulkan_core.h>
+#include <tiny_gltf.h>
 
 
 #if defined (__INTELLISENSE__) || !defined (USE_CPP20_MODULES)
