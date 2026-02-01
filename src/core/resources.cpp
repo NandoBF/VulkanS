@@ -1,8 +1,10 @@
+#include "core/resources.h"
 #include <memory>
 #include <unordered_map>
 #include <iostream>
 #include <typeindex>
 #include <string>
+#include <vulkan/vulkan_enums.hpp>
 #include "tiny_gltf.h"
 
 #include "core/VulkanContext.h"
@@ -15,7 +17,6 @@
 import vulkan_hpp;
 #endif
 
-#include "core/resources.h"
 
 // Function prototypes
 
@@ -184,7 +185,7 @@ bool Texture::Load() {
 
     // NOTE: This function assumes the data is tightly packed. May need to account for byte strides if models look glitchy
 bool Mesh::DoLoad() {
-    std::string filePath = "../models" + GetID();
+    std::string filePath = "../models/" + GetID();
 
     tinygltf::Model model;
     tinygltf::TinyGLTF loader;
@@ -307,6 +308,68 @@ bool Mesh::DoLoad() {
 
     return true;
 }
+
+void Mesh::CreateVertexBuffer(std::vector<Vertex> vertices){
+    vk::DeviceSize bufferSize = sizeof(vertices[0]) * vertices.size();
+
+    // create staging buffer
+    vk::BufferCreateInfo stagingInfo({}, bufferSize, vk::BufferUsageFlagBits::eTransferSrc, vk::SharingMode::eExclusive);
+    vk::raii::Buffer stagingBuffer(vkContext->device, stagingInfo);
+    vk::MemoryRequirements memRequirementsStaging = stagingBuffer.getMemoryRequirements();
+    vk::MemoryAllocateInfo memoryAllocateInfoStaging(memRequirementsStaging.size,
+                                                     vkContext->findMemoryType(memRequirementsStaging.memoryTypeBits, vk::MemoryPropertyFlagBits::eHostVisible | vk::MemoryPropertyFlagBits::eHostCoherent));
+    vk::raii::DeviceMemory stagingBufferMemory(vkContext->device, memoryAllocateInfoStaging);
+
+    stagingBuffer.bindMemory(stagingBufferMemory, 0);
+    void* dataStaging = stagingBufferMemory.mapMemory(0, stagingInfo.size);
+    memcpy(dataStaging, vertices.data(), stagingInfo.size);
+    
+    vk::BufferCreateInfo bufferInfo({}, bufferSize, vk::BufferUsageFlagBits::eVertexBuffer | vk::BufferUsageFlagBits::eTransferDst, vk::SharingMode::eExclusive);
+    vB = vk::raii::Buffer(vkContext->device, bufferInfo);
+
+    vkContext->createBuffer(bufferSize, 
+                 vk::BufferUsageFlagBits::eVertexBuffer | vk::BufferUsageFlagBits::eTransferDst,
+                 vk::MemoryPropertyFlagBits::eDeviceLocal,
+                 vB, vBMemory);
+
+    vkContext->copyBuffer(stagingBuffer, vB, stagingInfo.size);
+};
+
+
+void Mesh::CreateIndexBuffer(std::vector<uint32_t> indices){
+    vk::DeviceSize bufferSize = sizeof(indices[0]) * indices.size();
+
+    vk::raii::Buffer stagingBuffer({});
+    vk::raii::DeviceMemory stagingBufferMemory({});
+    vkContext->createBuffer(bufferSize, vk::BufferUsageFlagBits::eTransferSrc,
+                 vk::MemoryPropertyFlagBits::eHostVisible | vk::MemoryPropertyFlagBits::eHostCoherent,
+                 stagingBuffer, stagingBufferMemory);
+
+    void* data = stagingBufferMemory.mapMemory(0, bufferSize);
+    memcpy(data, indices.data(), (size_t)bufferSize);
+    stagingBufferMemory.unmapMemory();
+
+    
+    vkContext->createBuffer(bufferSize, 
+                 vk::BufferUsageFlagBits::eTransferDst | vk::BufferUsageFlagBits::eIndexBuffer,
+                 vk::MemoryPropertyFlagBits::eDeviceLocal,
+                 iB, iBMemory);
+
+    vkContext->copyBuffer(stagingBuffer, iB, bufferSize);
+}
+
+
+void Mesh::Bind(vk::CommandBuffer cmd) const {
+    vk::DeviceSize offsets[] = {0};
+    cmd.bindVertexBuffers(0, 1, &*vB, offsets);
+    cmd.bindIndexBuffer(iB, 0, vk::IndexType::eUint32);
+}
+
+void Mesh::Render(vk::CommandBuffer cmd) const {
+    cmd.drawIndexed(indexCount, 1, 0, 0, 0);
+}
+
+
 // ////////////////////////////////////////////////////////
 
 

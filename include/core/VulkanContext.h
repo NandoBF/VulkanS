@@ -5,20 +5,57 @@
 import vulkan_hpp;
 #endif
 
+#define GLFW_INCLUDE_VULKAN
+#include <GLFW/glfw3.h>
+
+const std::vector<const char*> validationLayers = {
+    "VK_LAYER_KHRONOS_validation"
+};
+
+
+const std::vector<const char*> deviceExtensions = {
+    vk::KHRSwapchainExtensionName,
+    vk::KHRSpirv14ExtensionName,
+    vk::KHRSynchronization2ExtensionName,
+    vk::KHRCreateRenderpass2ExtensionName
+};
+
+
 
 // TODO: Create the definitions for these functions
 class VulkanContext {
+private:
+    void CreateInstance();
+    void SetupDebugMessenger();
+    void CreateSurface(GLFWwindow* window);
+    void PickPhysicalDevice();
+    void CreateLogicalDevice();
+    void CreateCommandPool();
+
+
 public:
-    vk::raii::Device& device;   // Reference to the logical device 
-    vk::raii::PhysicalDevice& physicalDevice; // for mallocs
-    vk::raii::CommandPool& commandPool; // needed for copy commands
-    vk::raii::Queue& transferQueue;     // actually submit the commands
+
+    // Core
+    vk::raii::Context context;
+    vk::raii::Instance instance = nullptr;
+    vk::raii::DebugUtilsMessengerEXT debugMessenger = nullptr;
+    vk::raii::SurfaceKHR surface                    = nullptr;
+
+    // Device
+    vk::raii::Device device = nullptr;   // Reference to the logical device 
+    vk::raii::PhysicalDevice physicalDevice = nullptr; // for mallocs
     
-    VulkanContext(vk::raii::Device& ld,
-                  vk::raii::PhysicalDevice& pd,
-                  vk::raii::CommandPool& cp,
-                  vk::raii::Queue& tq)
-    : device(ld), physicalDevice(pd), commandPool(cp), transferQueue(tq){}
+    // Queue
+    vk::raii::Queue graphicsQueue = nullptr;
+    vk::raii::Queue presentQueue = nullptr;
+    uint32_t graphicsIndex = ~0;
+    uint32_t presentIndex = ~0;
+    
+    vk::raii::CommandPool commandPool = nullptr; // needed for copy commands
+    
+    VulkanContext(){};
+
+    void Init(GLFWwindow* window);
 
 
     void copyBuffer(vk::raii::Buffer& srcBuffer, vk::raii::Buffer& dstBuffer, vk::DeviceSize size);
@@ -36,6 +73,6 @@ public:
 
     void createImage(vk::Extent2D extent, vk::Format format, vk::ImageUsageFlags usage, vk::raii::Image& image, vk::raii::DeviceMemory& imageMemory);
 
-    void createImageView(vk::Image image, vk::Format format, vk::raii::ImageView& imageView);
+    void createImageView(vk::Image image, vk::Format format, vk::raii::ImageView& imageView, vk::ImageAspectFlags aspectFlags);
 
 };

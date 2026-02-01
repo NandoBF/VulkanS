@@ -1,0 +1,131 @@
+#include "Pipeline.h"
+#include "VulkanUtils.h"
+#include "resources.h"
+
+
+vk::Format findDepthFormat(vk::raii::PhysicalDevice physicalDevice);
+
+
+void Pipeline::CreateDescriptorSetLayout(){
+    std::array bindings = {
+    vk::DescriptorSetLayoutBinding(0, vk::DescriptorType::eUniformBuffer, 1, vk::ShaderStageFlagBits::eVertex, nullptr),
+    vk::DescriptorSetLayoutBinding(1, vk::DescriptorType::eCombinedImageSampler, 1, vk::ShaderStageFlagBits::eFragment, nullptr)
+    };
+
+
+    vk::DescriptorSetLayoutCreateInfo layoutInfo({}, bindings.size(), bindings.data());
+    descriptorSetLayout = vk::raii::DescriptorSetLayout(vkContext->device, layoutInfo);
+}
+
+// TODO: Place shaders in its own structure
+
+void Pipeline::CreateGraphicsPipeline(){
+    std::vector<char> shaderCode;
+    vkUtils::readFile("./shaders/slang.spv", shaderCode);
+    vk::raii::ShaderModule shaderModule = CreateShaderModule(shaderCode);
+
+    // vertex Shader
+    vk::PipelineShaderStageCreateInfo vertShaderStageInfo;
+    vertShaderStageInfo.setStage(vk::ShaderStageFlagBits::eVertex)
+        .setModule(shaderModule).setPName("vertMain");
+
+    // fragment Shader
+    vk::PipelineShaderStageCreateInfo fragShaderStageInfo;
+    fragShaderStageInfo.setStage(vk::ShaderStageFlagBits::eFragment)
+        .setModule(shaderModule).setPName("fragMain");
+
+    vk::PipelineShaderStageCreateInfo shaderStages[] = {vertShaderStageInfo, fragShaderStageInfo};
+    auto bindingDescription = Vertex::getBindingDescription();
+    auto attributeDescriptions = Vertex::getAttributeDescriptions();
+
+    vk::PipelineVertexInputStateCreateInfo vertexInputInfo;
+    vertexInputInfo.setVertexBindingDescriptionCount(1)
+        .setPVertexBindingDescriptions(&bindingDescription)
+        .setVertexAttributeDescriptionCount(attributeDescriptions.size())
+        .setPVertexAttributeDescriptions(attributeDescriptions.data());
+
+    vk::PipelineInputAssemblyStateCreateInfo inputAssembly; 
+    inputAssembly.setTopology(vk::PrimitiveTopology::eTriangleList);
+
+    vk::PipelineViewportStateCreateInfo viewportState;
+    viewportState.setViewportCount(1).setScissorCount(1);
+
+    vk::PipelineRasterizationStateCreateInfo rasterizer({}, vk::False, vk::False, vk::PolygonMode::eFill, vk::CullModeFlagBits::eBack, vk::FrontFace::eCounterClockwise, vk::False, 0.0f, 0.0f, 1.0f, 1.0f);
+    
+    vk::PipelineMultisampleStateCreateInfo multisampling;
+    multisampling.setRasterizationSamples(vk::SampleCountFlagBits::e1).setSampleShadingEnable(vk::False);
+
+    vk::PipelineColorBlendAttachmentState colorBlendAttachment;
+    colorBlendAttachment.setBlendEnable(vk::False)
+        .setColorWriteMask(vk::ColorComponentFlagBits::eR | vk::ColorComponentFlagBits::eG | vk::ColorComponentFlagBits::eB | vk::ColorComponentFlagBits::eA);
+
+    vk::PipelineColorBlendStateCreateInfo colorBlending;
+    colorBlending.setLogicOpEnable(vk::False).setLogicOp(vk::LogicOp::eCopy).setAttachmentCount(1).setPAttachments(&colorBlendAttachment);
+
+    vk::PipelineDepthStencilStateCreateInfo depthStencil;
+    depthStencil.setDepthTestEnable(vk::True).setDepthWriteEnable(vk::True)
+        .setDepthCompareOp(vk::CompareOp::eLess).setDepthBoundsTestEnable(vk::False)
+        .setStencilTestEnable(vk::False);
+
+    std::vector dynamicStates = {
+        vk::DynamicState::eViewport,
+        vk::DynamicState::eScissor};
+    vk::PipelineDynamicStateCreateInfo dynamicState;
+    dynamicState.setDynamicStateCount(static_cast<uint32_t>(dynamicStates.size())).setPDynamicStates(dynamicStates.data());
+
+    vk::PipelineLayoutCreateInfo pipelineLayoutInfo;
+    pipelineLayoutInfo.setSetLayoutCount(1)
+        .setPSetLayouts(&*descriptorSetLayout)
+        .setPushConstantRangeCount(0);
+    pipelineLayout = vk::raii::PipelineLayout(vkContext->device, pipelineLayoutInfo);
+
+    vk::Format depthFormat = findDepthFormat(vkContext->physicalDevice);
+
+    vk::StructureChain<vk::GraphicsPipelineCreateInfo, vk::PipelineRenderingCreateInfo> pipelineCreateInfoChain(
+        vk::GraphicsPipelineCreateInfo()
+            .setStageCount(2).setPStages(shaderStages).setPVertexInputState(&vertexInputInfo).setPInputAssemblyState(&inputAssembly)
+            .setPViewportState(&viewportState).setPRasterizationState(&rasterizer).setPMultisampleState(&multisampling).setPDepthStencilState(&depthStencil)
+            .setPColorBlendState(&colorBlending).setPDynamicState(&dynamicState).setLayout(pipelineLayout).setRenderPass(nullptr),
+
+        vk::PipelineRenderingCreateInfo()
+            .setColorAttachmentCount(1).setPColorAttachmentFormats(&swapchain->swapChainImageFormat)
+        .setDepthAttachmentFormat(depthFormat)
+    );
+    
+    graphicsPipeline = vk::raii::Pipeline(vkContext->device, nullptr, pipelineCreateInfoChain.get<vk::GraphicsPipelineCreateInfo>());
+
+}
+
+vk::raii::ShaderModule Pipeline::CreateShaderModule(std::vector<char> shaderCode){
+    vk::ShaderModuleCreateInfo createInfo({}, shaderCode.size() * sizeof(char), reinterpret_cast<const uint32_t*>(shaderCode.data()));
+    return {vkContext->device, createInfo};
+}
+
+
+
+
+vk::Format findSupportedFormat(const std::vector<vk::Format>& candidates, vk::ImageTiling tiling, vk::FormatFeatureFlags features, vk::raii::PhysicalDevice physicalDevice){
+    for(const auto format : candidates) {
+        vk::FormatProperties props = physicalDevice.getFormatProperties(format);
+        if (tiling == vk::ImageTiling::eLinear && 
+            (props.linearTilingFeatures & features) == features) {
+            return format;
+        }
+
+        if (tiling == vk::ImageTiling::eOptimal && 
+            (props.optimalTilingFeatures & features) == features) {
+            return format;
+        } 
+    }
+
+    throw std::runtime_error("Failed to find supported format!");
+}
+
+vk::Format findDepthFormat(vk::raii::PhysicalDevice physicalDevice){
+    return findSupportedFormat(
+        {vk::Format::eD32Sfloat, vk::Format::eD32SfloatS8Uint, vk::Format::eD24UnormS8Uint},
+        vk::ImageTiling::eOptimal,
+        vk::FormatFeatureFlagBits::eDepthStencilAttachment,
+        physicalDevice
+    );
+}

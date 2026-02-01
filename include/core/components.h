@@ -39,7 +39,7 @@ protected:
     virtual void OnInitialize() {}
     virtual void OnDestroy() {}
     virtual void Update(float deltaTime) {}
-    virtual void Render() {}
+    virtual void Render(vk::CommandBuffer cmd) {}
 
     friend class Entity;
 
@@ -97,7 +97,7 @@ public:
     Mesh* GetMesh() const { return mesh; }
     Material* GetMaterial() const { return material; }
 
-    void Render() override;
+    void Render(vk::CommandBuffer cmd) override;
 };
 
 
@@ -118,7 +118,7 @@ public:
 
     void Initialize();
     void Update(float deltaTime);
-    void Render();
+    void Render(vk::CommandBuffer cmd);
 
     template<typename T, typename... Args>
     T* AddComponent(Args&&... args);

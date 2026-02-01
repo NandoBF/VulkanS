@@ -153,7 +153,9 @@ public:
     : Resource(id), vkContext(vkC) {}
 
     bool DoLoad() override;
-    void Render();
+    bool DoUnload() override{return false;}; // TODO: Implement this 
+    void Bind(vk::CommandBuffer cmd) const; 
+    void Render(vk::CommandBuffer cmd) const;
 
     const vk::raii::Buffer& GetVertexBuffer() const { return vB; }
     const vk::raii::Buffer& GetIndexBuffer() const { return iB; }

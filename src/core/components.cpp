@@ -79,7 +79,7 @@ glm::mat4 TransformComponent::GetTransformMatrix() {
 // ////////////////////
 
 // MeshComponent class
-void MeshComponent::Render() {
+void MeshComponent::Render(vk::CommandBuffer cmd) {
     if(!mesh || !material) return;
 
     // only renders if it has a transform component
@@ -89,7 +89,7 @@ void MeshComponent::Render() {
     // render mesh with material and transform
     material->Bind();
     material->SetUniform("modelMatrix", transform->GetTransformMatrix());
-    mesh->Render();
+    mesh->Render(cmd);
 }
 // /////////////////////////////////////////
 
@@ -110,11 +110,11 @@ void Entity::Update(float deltaTime){
     }
 }
 
-void Entity::Render(){
+void Entity::Render(vk::CommandBuffer cmd){
     if(!active) return;
 
     for(auto& component : components){
-        component->Render();
+        component->Render(cmd);
     }
 }
 

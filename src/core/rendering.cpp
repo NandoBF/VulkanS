@@ -10,35 +10,35 @@
 #include <vulkan/vulkan_structs.hpp>
 
 
-// Culling Class
-// HACK: Pointer chasing due to calling GetComponenet in loop. Try to optimize
-void CullingSystem::CullScene(std::vector<Entity*>& allEntities){
-    visibleEntities.clear();
-
-    if(!camera) return;
-
-    Frustum frustum = camera->GetFrustum();
-
-    for(auto entity : allEntities){
-        if (!entity->IsActive()) return;
-
-        auto meshComponent = entity->GetComponent<MeshComponent>();
-        if(!meshComponent) return;
-
-        auto transformComponent = entity->GetComponent<TransformComponent>();
-        if(!transformComponent) return;
-
-        // Get Bounding Box
-        BoundingBox boundingBox = meshComponent->GetBoundingBox();
-
-        // Transform bounding box by entity transform
-        boundingBox.Transform(transformComponent->GetTransformMatrix());
-
-        if(frustum.Intersects(boundingBox)){
-            visibleEntities.push_back(entity);
-        }
-    }
-}
+// // Culling Class
+// // HACK: Pointer chasing due to calling GetComponenet in loop. Try to optimize
+// void CullingSystem::CullScene(const std::vector<Entity*>& allEntities){
+//     visibleEntities.clear();
+//
+//     if(!camera) return;
+//
+//     Frustum frustum = camera->GetFrustum();
+//
+//     for(auto entity : allEntities){
+//         if (!entity->IsActive()) return;
+//
+//         auto meshComponent = entity->GetComponent<MeshComponent>();
+//         if(!meshComponent) return;
+//
+//         auto transformComponent = entity->GetComponent<TransformComponent>();
+//         if(!transformComponent) return;
+//
+//         // Get Bounding Box
+//         BoundingBox boundingBox = meshComponent->GetBoundingBox();
+//
+//         // Transform bounding box by entity transform
+//         boundingBox.Transform(transformComponent->GetTransformMatrix());
+//
+//         if(frustum.Intersects(boundingBox)){
+//             visibleEntities.push_back(entity);
+//         }
+//     }
+// }
 
 // Rendergraph class
 
@@ -148,7 +148,7 @@ void Rendergraph::Compile(){
     // Physical resource allocation and creation
     for(auto& [name, resource] : resources){
         vkContext->createImage(resource.extent, resource.format, resource.usage, resource.image, resource.memory);
-        vkContext->createImageView(*resource.image, resource.format, resource.view);
+        vkContext->createImageView(*resource.image, resource.format, resource.view, vk::ImageAspectFlagBits::eColor);
     }
 
 }
@@ -294,4 +294,20 @@ void Rendergraph::TransitionImageLayout(vk::raii::CommandBuffer& cmd, vk::Image 
     }
 
     cmd.pipelineBarrier(sourceStage, destinationStage, {}, {}, nullptr, barrier);
+}
+
+
+void Rendergraph::RenderFrame(vk::Queue graphicsQueue, vk::Queue presentQueue){
+
+
+    // Sync with previous frame 
+    vk::Result result = vkContext->device.waitForFences(*inFlightFences[frameIndex], vk::True, UINT64_MAX);
+
+    if(result != vk::Result::eSuccess){
+        throw std::runtime_error("failed to wait for fence");
+    }
+
+
+    // Reset fence
+    vkContext->device.resetFences(*inFlightFences[frameIndex]);
 }

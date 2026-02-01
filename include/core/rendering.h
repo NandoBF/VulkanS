@@ -57,7 +57,7 @@ private:
             other.finalLayout = finalLayout;
             
             vkContext->createImage(extent, format, usage, other.image, other.memory);
-            vkContext->createImageView(*other.image, format, other.view);
+            vkContext->createImageView(*other.image, format, other.view, vk::ImageAspectFlagBits::eColor);
             
             return other;
         }
@@ -77,6 +77,10 @@ private:
     // Automatic synchronization management
     std::vector<vk::raii::Semaphore> semaphores;
     std::vector<std::pair<size_t, size_t>> semaphoreSignalWaitPairs; // (signaling pass, awaiting pass)
+
+    uint32_t frameIndex = 0;
+    std::vector<vk::raii::Fence> inFlightFences;
+    vk::raii::SwapchainKHR swapChain = nullptr;
     
     VulkanContext* vkContext;
 
@@ -105,4 +109,6 @@ public:
     ImageResource* GetResource(const std::string& name);
 
     void Execute(vk::raii::CommandBuffer& commandBuffer, vk::Queue queue);
+
+    void RenderFrame(vk::Queue graphicsQueue, vk::Queue presentQueue);
 };
