@@ -1,20 +1,23 @@
 #include "Pipeline.h"
 #include "VulkanUtils.h"
 #include "resources.h"
+#include <vulkan/vulkan_handles.hpp>
+#include <vulkan/vulkan_structs.hpp>
 
 
 vk::Format findDepthFormat(vk::raii::PhysicalDevice physicalDevice);
 
 
 void Pipeline::CreateDescriptorSetLayout(){
-    std::array bindings = {
-    vk::DescriptorSetLayoutBinding(0, vk::DescriptorType::eUniformBuffer, 1, vk::ShaderStageFlagBits::eVertex, nullptr),
-    vk::DescriptorSetLayoutBinding(1, vk::DescriptorType::eCombinedImageSampler, 1, vk::ShaderStageFlagBits::eFragment, nullptr)
-    };
 
+    vk::DescriptorSetLayoutBinding uboBinding(0, vk::DescriptorType::eUniformBuffer, 1, vk::ShaderStageFlagBits::eVertex);
+    vk::DescriptorSetLayoutCreateInfo globalInfo({}, 1, &uboBinding);
+    descriptorSetLayout = vk::raii::DescriptorSetLayout(vkContext->device, globalInfo);
 
-    vk::DescriptorSetLayoutCreateInfo layoutInfo({}, bindings.size(), bindings.data());
-    descriptorSetLayout = vk::raii::DescriptorSetLayout(vkContext->device, layoutInfo);
+    
+    vk::DescriptorSetLayoutBinding texBinding(0, vk::DescriptorType::eCombinedImageSampler, 1, vk::ShaderStageFlagBits::eFragment, nullptr);
+    vk::DescriptorSetLayoutCreateInfo texInfo({}, 1, &texBinding);
+    textureSetLayout = vk::raii::DescriptorSetLayout(vkContext->device, texInfo);
 }
 
 // TODO: Place shaders in its own structure
@@ -73,10 +76,14 @@ void Pipeline::CreateGraphicsPipeline(){
     vk::PipelineDynamicStateCreateInfo dynamicState;
     dynamicState.setDynamicStateCount(static_cast<uint32_t>(dynamicStates.size())).setPDynamicStates(dynamicStates.data());
 
+        
+    std::array<vk::DescriptorSetLayout, 2> setLayouts = {*descriptorSetLayout, *textureSetLayout};
+
     vk::PipelineLayoutCreateInfo pipelineLayoutInfo;
-    pipelineLayoutInfo.setSetLayoutCount(1)
-        .setPSetLayouts(&*descriptorSetLayout)
+    pipelineLayoutInfo.setSetLayoutCount(static_cast<uint32_t>(setLayouts.size()))
+        .setPSetLayouts(setLayouts.data())
         .setPushConstantRangeCount(0);
+
     pipelineLayout = vk::raii::PipelineLayout(vkContext->device, pipelineLayoutInfo);
 
     vk::Format depthFormat = findDepthFormat(vkContext->physicalDevice);

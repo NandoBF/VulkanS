@@ -58,7 +58,12 @@ public:
     void Init(GLFWwindow* window);
 
 
+    vk::raii::CommandBuffer beginSingleTimeCommands();
+    void endSingleTimeCommands(vk::raii::CommandBuffer& commandBuffer);
+
     void copyBuffer(vk::raii::Buffer& srcBuffer, vk::raii::Buffer& dstBuffer, vk::DeviceSize size);
+
+    void copyBufferToImage(const vk::raii::Buffer& buffer, vk::raii::Image& image, uint32_t width, uint32_t height);
 
     void createBuffer(vk::DeviceSize size, vk::BufferUsageFlags usage, vk::MemoryPropertyFlags properties, vk::raii::Buffer& buffer, vk::raii::DeviceMemory& bufferMemory);
 
@@ -74,5 +79,17 @@ public:
     void createImage(vk::Extent2D extent, vk::Format format, vk::ImageUsageFlags usage, vk::raii::Image& image, vk::raii::DeviceMemory& imageMemory);
 
     void createImageView(vk::Image image, vk::Format format, vk::raii::ImageView& imageView, vk::ImageAspectFlags aspectFlags);
+
+    void transition_image_layout(
+        vk::Image image,
+        vk::ImageLayout oldLayout,
+        vk::ImageLayout newLayout,
+        vk::AccessFlags2 srcAccessMask,
+        vk::AccessFlags2 dstAccessMask,
+        vk::PipelineStageFlags2 srcStageMask,
+        vk::PipelineStageFlags2 dstStageMask,
+        vk::ImageAspectFlags imageAspectFlags,
+        vk::CommandBuffer currentBuffer
+    );
 
 };

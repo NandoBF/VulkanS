@@ -19,3 +19,4 @@ bool vkUtils::readFile(const std::string& filename, std::vector<char>& output){
     file.close();
     return true;
 }
+

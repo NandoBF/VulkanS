@@ -1,4 +1,6 @@
 #pragma once
+#define GLM_FORCE_DEPTH_ZERO_TO_ONE
+#define GLFW_INCLUDE_VULKAN
 #include "VulkanContext.h"
 #include "Swapchain.h"
 #include "Pipeline.h"
@@ -6,7 +8,6 @@
 #include <vulkan/vulkan_raii.hpp>
 #include <glm/glm.hpp>
 #include <glm/gtc/matrix_transform.hpp>
-#define GLFW_INCLUDE_VULKAN
 
 
 struct UniformBufferObject {
@@ -31,6 +32,7 @@ private:
     vk::raii::DescriptorPool descriptorPool         = nullptr;
     vk::raii::DescriptorSetLayout descriptorSetLayout = nullptr;
     std::vector<vk::raii::DescriptorSet> descriptorSets;
+    std::unordered_map<Texture*, vk::raii::DescriptorSet> textureDescriptorSets;
 
     std::vector<vk::raii::Buffer> uniformBuffers;
     std::vector<vk::raii::DeviceMemory> uniformBuffersMemory;
@@ -39,6 +41,8 @@ private:
     uint32_t currentFrame = 0;
     uint32_t MAX_FRAMES_IN_FLIGHT = 2;
 
+    Texture* whiteTexture;
+    vk::raii::DescriptorSet whiteTextureDescriptorSet = nullptr;
     Mesh* testMesh;
 
     void CreateDescriptorPool();
@@ -51,6 +55,8 @@ private:
     void RecordCommandBuffer();
 
     void UpdateUniformBuffer(uint32_t currentImage);
+
+    void CreateFallbackTexture();
 
 public:
 

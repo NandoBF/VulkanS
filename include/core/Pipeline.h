@@ -17,7 +17,8 @@ private:
     vk::raii::ShaderModule CreateShaderModule(std::vector<char> shaderCode);
 
 public:
-    vk::raii::DescriptorSetLayout descriptorSetLayout   = nullptr;
+    vk::raii::DescriptorSetLayout descriptorSetLayout   = nullptr; // 0
+    vk::raii::DescriptorSetLayout textureSetLayout      = nullptr; // 1
     vk::raii::PipelineLayout pipelineLayout             = nullptr;
     vk::raii::Pipeline graphicsPipeline                 = nullptr;
 

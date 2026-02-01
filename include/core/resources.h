@@ -1,5 +1,7 @@
 #pragma once
+#define GLM_FORCE_DEPTH_ZERO_TO_ONE
 #include <glm/glm.hpp>
+#include <glm/gtc/type_ptr.hpp>
 #include <unordered_map>
 #include <typeindex>
 
@@ -107,6 +109,10 @@ public:
 
 class Texture : public Resource {
 private:
+
+    VulkanContext* vkContext;
+
+public:
     vk::raii::Image image           = nullptr;  // GPU image
     vk::raii::DeviceMemory memory   = nullptr;  // GPU malloc
     vk::DeviceSize offset;          // Offset within the memory
@@ -117,16 +123,25 @@ private:
     int height = 0;
     int channels = 0;
 
-public:
-    explicit Texture(const std::string& id) : Resource(id){}
+
+    explicit Texture(const std::string& id, VulkanContext* vkC) 
+    : Resource(id), vkContext(vkC){}
 
     ~Texture() override {
         Unload();
     }
 
-    bool Load();
+    bool DoLoad() override;
+    bool DoUnload() override;
+    bool LoadFromBuffer(void* buffer, int width, int height, int channels);
 };
 
+
+struct SubMesh {
+    uint32_t firstIndex;
+    uint32_t indexCount;
+    int textureIndex;
+};
 
 class Mesh : public Resource {
 private:
@@ -141,6 +156,9 @@ private:
     vk::DeviceSize iBOffset                 ;
     vk::DeviceSize iBSize                   ;
     uint32_t indexCount                     = 0;
+
+    std::vector<Texture*> textures;
+    std::vector<SubMesh> subMeshes;
 
     VulkanContext* vkContext;
 
@@ -160,6 +178,9 @@ public:
     const vk::raii::Buffer& GetVertexBuffer() const { return vB; }
     const vk::raii::Buffer& GetIndexBuffer() const { return iB; }
     uint32_t GetIndexCount() const { return indexCount; }
+
+    const std::vector<Texture*> GetTextures(){return textures;}
+    const std::vector<SubMesh> GetSubMeshes(){return subMeshes;}
 };
 
 // TODO: Do this

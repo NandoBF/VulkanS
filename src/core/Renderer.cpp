@@ -1,26 +1,17 @@
 #include "Renderer.h"
 #include "Swapchain.h"
 #include "VulkanContext.h"
+#include "glm/fwd.hpp"
+#include "glm/trigonometric.hpp"
 #include "resources.h"
 #include <iostream>
 #include <utility>
 #include <vulkan/vulkan_enums.hpp>
 #include <vulkan/vulkan_raii.hpp>
 #include <chrono>
+#include <vulkan/vulkan_structs.hpp>
 
 
-
-void transition_image_layout(
-    vk::Image image,
-    vk::ImageLayout oldLayout,
-    vk::ImageLayout newLayout,
-    vk::AccessFlags2 srcAccessMask,
-    vk::AccessFlags2 dstAccessMask,
-    vk::PipelineStageFlags2 srcStageMask,
-    vk::PipelineStageFlags2 dstStageMask,
-    vk::ImageAspectFlags imageAspectFlags,
-    vk::CommandBuffer currentBuffer
-);
 
 
 
@@ -28,7 +19,7 @@ void transition_image_layout(
 Renderer::Renderer(VulkanContext* vkC, Swapchain* sc, Pipeline* pipeline)
 : vkContext(vkC), swapchain(sc), pipeline(pipeline){
 
-    this->testMesh = new Mesh("viking_room.obj", vkContext); 
+    this->testMesh = new Mesh("gtr.glb", vkContext); 
     testMesh->DoLoad();
 
     CreateUniformBuffers();
@@ -36,6 +27,7 @@ Renderer::Renderer(VulkanContext* vkC, Swapchain* sc, Pipeline* pipeline)
     CreateDescriptorSets(); 
     CreateCommandBuffers(); 
     CreateSyncObjects();
+    CreateFallbackTexture();
     //RecordCommandBuffer();
 }
 
@@ -108,13 +100,15 @@ void Renderer::UpdateUniformBuffer(uint32_t currentImage){
     float time = std::chrono::duration<float, std::chrono::seconds::period>(currentTime - startTime).count();
 
     UniformBufferObject ubo;
-    ubo.model = rotate(glm::mat4(1.0f), time * glm::radians(90.0f), glm::vec3(0.0f, 0.0f, 1.0f));
-    ubo.view = lookAt(glm::vec3(2.0f, 2.0f, 2.0f), glm::vec3(0., 0., 0.), glm::vec3(0., 0., 1.));
+    ubo.model = rotate(glm::mat4(1.0), glm::radians(90.0f), glm::vec3(1.0f, 0.0f, 0.0f));
+    ubo.model = rotate(ubo.model, time * glm::radians(90.0f), glm::vec3(0.0f, 1.0f, 0.0f));
+    ubo.view = lookAt(glm::vec3(5.0f, 5.0f, 5.0f), glm::vec3(0., 0., 0.), glm::vec3(0., 0., 1.));
     ubo.proj = glm::perspective(glm::radians(45.0f),
                                 static_cast<float>(swapchain->swapChainExtent.width) / static_cast<float>(swapchain->swapChainExtent.height),
                                 0.1f, // near plane
-                                10.0f // far plane
+                                1000.0f // far plane
                                 );
+
     ubo.proj[1][1] *= -1;
 
     memcpy(uniformBuffersMapped[currentImage], &ubo, sizeof(ubo));
@@ -122,21 +116,23 @@ void Renderer::UpdateUniformBuffer(uint32_t currentImage){
 
 
 
+// FIX: Need to account for the pool to fill up. 
+// Check for OutOfPoolMemory and create new pool when the error triggers
 void Renderer::CreateDescriptorPool(){
     std::array poolSize {
-        vk::DescriptorPoolSize(vk::DescriptorType::eUniformBuffer, MAX_FRAMES_IN_FLIGHT),
-        vk::DescriptorPoolSize(vk::DescriptorType::eCombinedImageSampler, MAX_FRAMES_IN_FLIGHT)
+        vk::DescriptorPoolSize(vk::DescriptorType::eUniformBuffer, 100),
+        vk::DescriptorPoolSize(vk::DescriptorType::eCombinedImageSampler, 100)
     };
 
-    vk::DescriptorPoolCreateInfo poolInfo(vk::DescriptorPoolCreateFlagBits::eFreeDescriptorSet, MAX_FRAMES_IN_FLIGHT, poolSize.size(), poolSize.data());
+    vk::DescriptorPoolCreateInfo poolInfo(vk::DescriptorPoolCreateFlagBits::eFreeDescriptorSet, 1000, poolSize.size(), poolSize.data());
 
     descriptorPool = vk::raii::DescriptorPool(vkContext->device, poolInfo);
 }
 
 void Renderer::CreateDescriptorSetLayout(){
     std::array bindings = {
-    vk::DescriptorSetLayoutBinding(0, vk::DescriptorType::eUniformBuffer, 1, vk::ShaderStageFlagBits::eVertex, nullptr)
-    //vk::DescriptorSetLayoutBinding(1, vk::DescriptorType::eCombinedImageSampler, 1, vk::ShaderStageFlagBits::eFragment, nullptr)
+    vk::DescriptorSetLayoutBinding(0, vk::DescriptorType::eUniformBuffer, 1, vk::ShaderStageFlagBits::eVertex, nullptr),
+    vk::DescriptorSetLayoutBinding(1, vk::DescriptorType::eCombinedImageSampler, 1, vk::ShaderStageFlagBits::eFragment, nullptr)
     };
 
 
@@ -149,7 +145,7 @@ void Renderer::CreateDescriptorSetLayout(){
 void Renderer::CreateDescriptorSets(){
     CreateDescriptorSetLayout();
 
-    std::vector<vk::DescriptorSetLayout> layouts(MAX_FRAMES_IN_FLIGHT, *descriptorSetLayout);
+    std::vector<vk::DescriptorSetLayout> layouts(MAX_FRAMES_IN_FLIGHT, *pipeline->descriptorSetLayout);
     vk::DescriptorSetAllocateInfo allocInfo(descriptorPool,
                                             static_cast<uint32_t>(layouts.size()),
                                             layouts.data());
@@ -164,12 +160,42 @@ void Renderer::CreateDescriptorSets(){
             .setDstBinding(0).setDstArrayElement(0).setDescriptorCount(1)
             .setDescriptorType(vk::DescriptorType::eUniformBuffer)
             .setPBufferInfo(&bufferInfo);
+        vkContext->device.updateDescriptorSets({descriptorWrite}, {});
 
-        std::array descriptorWrites{
-            descriptorWrite
-        };
+        if(testMesh && !testMesh->GetTextures().empty()){
+            const auto& meshTextures = testMesh->GetTextures();
 
-        vkContext->device.updateDescriptorSets(descriptorWrites, {});
+
+            for(int j = 0; j < meshTextures.size(); j++){
+                Texture* texture = meshTextures[j];
+
+                // check if already created a set for this texture
+                if(textureDescriptorSets.find(texture) != textureDescriptorSets.end()) continue;
+
+                // allocate the descriptorter
+                vk::DescriptorSetAllocateInfo texAlloc(descriptorPool, 1, &*pipeline->textureSetLayout);
+                std::vector<vk::raii::DescriptorSet> allocated = vkContext->device.allocateDescriptorSets(texAlloc);
+
+                vk::raii::DescriptorSet texSet = std::move(allocated.front()); // Only want the first
+
+
+                vk::DescriptorImageInfo imageInfo;
+                imageInfo.setImageLayout(vk::ImageLayout::eShaderReadOnlyOptimal)
+                    .setImageView(*texture->imageView)
+                    .setSampler(*texture->sampler);
+
+                vk::WriteDescriptorSet texWrite;
+                texWrite.setDstSet(texSet)
+                    .setDstBinding(0)
+                    .setDstArrayElement(0)
+                    .setDescriptorCount(1)
+                    .setDescriptorType(vk::DescriptorType::eCombinedImageSampler)
+                    .setPImageInfo(&imageInfo);
+
+                vkContext->device.updateDescriptorSets({texWrite}, {}); 
+                textureDescriptorSets.insert({texture, std::move(texSet)});
+            }
+        }
     }
 }
 
@@ -223,7 +249,7 @@ void Renderer::RecordCommandBuffer(){
     auto &commandBuffer = commandBuffers[currentFrame];
 
     commandBuffer.begin( {} );
-    transition_image_layout( 
+    vkContext->transition_image_layout( 
         swapchain->swapChainImages[swapchain->imageIndex],
         vk::ImageLayout::eUndefined,
         vk::ImageLayout::eColorAttachmentOptimal,
@@ -236,7 +262,7 @@ void Renderer::RecordCommandBuffer(){
     );
 
     // new transition for depth image
-    transition_image_layout(
+    vkContext->transition_image_layout(
         swapchain->depthImage,
         vk::ImageLayout::eUndefined,
         vk::ImageLayout::eDepthAttachmentOptimal,
@@ -248,7 +274,7 @@ void Renderer::RecordCommandBuffer(){
         commandBuffer
     );
 
-    vk::ClearValue clearColor = vk::ClearColorValue(1.0f, 0.0f, 0.0f, 1.0f);
+    vk::ClearValue clearColor = vk::ClearColorValue(0.1f, 0.1f, 0.1f, 1.0f);
     vk::ClearValue clearDepth = vk::ClearDepthStencilValue(1.0f, 0);
     vk::RenderingAttachmentInfo attachmentInfo;
     attachmentInfo.setImageView(swapchain->swapChainImageViews[swapchain->imageIndex])
@@ -277,24 +303,40 @@ void Renderer::RecordCommandBuffer(){
     commandBuffer.beginRendering(renderingInfo);
 
     // binds
-    testMesh->Bind(commandBuffer);
 
 
     commandBuffer.bindPipeline(vk::PipelineBindPoint::eGraphics, *pipeline->graphicsPipeline);
-    //commandBuffer.bindVertexBuffers(0, *vertexBuffer, {0});
-    //commandBuffer.bindIndexBuffer(*indexBuffer, 0, vk::IndexType::eUint32);
 
     commandBuffer.setViewport(0, vk::Viewport(0.0f, 0.0f, static_cast<float>(swapchain->swapChainExtent.width), static_cast<float>(swapchain->swapChainExtent.height), 0.0f, 1.0f));
     commandBuffer.setScissor(0, vk::Rect2D(vk::Offset2D(0, 0), swapchain->swapChainExtent));
 
     commandBuffer.bindDescriptorSets(vk::PipelineBindPoint::eGraphics, pipeline->pipelineLayout, 0, *descriptorSets[currentFrame], nullptr);
 
-    testMesh->Render(commandBuffer);
+    testMesh->Bind(commandBuffer);
+    const auto& subMeshes = testMesh->GetSubMeshes();
+    const auto& textures = testMesh->GetTextures();
+
+    for(const auto& subMesh : subMeshes){
+        if(subMesh.indexCount == 0) continue; // ? this isnt supposed to happen
+        if(subMesh.textureIndex >= 0 && subMesh.textureIndex < textures.size()){
+            Texture* tex = textures[subMesh.textureIndex];
+
+            if(textureDescriptorSets.count(tex)){
+                commandBuffer.bindDescriptorSets(vk::PipelineBindPoint::eGraphics, pipeline->pipelineLayout, 1, *textureDescriptorSets.at(tex), nullptr);
+            }
+        } else {
+            commandBuffer.bindDescriptorSets(vk::PipelineBindPoint::eGraphics, pipeline->pipelineLayout, 1, *whiteTextureDescriptorSet, nullptr);
+        }
+
+        commandBuffer.drawIndexed(subMesh.indexCount, 1, subMesh.firstIndex, 0, 0);
+    }
+
+    //testMesh->Render(commandBuffer);
     //commandBuffer.drawIndexed(indices.size(), 1, 0, 0, 0);
 
     commandBuffer.endRendering();
 
-    transition_image_layout(
+    vkContext->transition_image_layout(
         swapchain->swapChainImages[swapchain->imageIndex],
         vk::ImageLayout::eColorAttachmentOptimal,
         vk::ImageLayout::ePresentSrcKHR,
@@ -311,40 +353,34 @@ void Renderer::RecordCommandBuffer(){
 }
 
 
+void Renderer::CreateFallbackTexture(){
+    whiteTexture = new Texture("texture.jpg", vkContext);
+    
+    uint32_t whitePixel = 0xFFFFFFFF; 
+    
+    whiteTexture->Load();
+    
+    vk::DescriptorSetAllocateInfo allocInfo(descriptorPool, 1, &*pipeline->textureSetLayout);
+    whiteTextureDescriptorSet = std::move(vkContext->device.allocateDescriptorSets(allocInfo).front());
+
+    vk::DescriptorImageInfo imageInfo;
+    imageInfo.setImageLayout(vk::ImageLayout::eShaderReadOnlyOptimal)
+             .setImageView(*whiteTexture->imageView)
+             .setSampler(*whiteTexture->sampler);
+
+    vk::WriteDescriptorSet texWrite;
+    texWrite.setDstSet(*whiteTextureDescriptorSet)
+            .setDstBinding(0) 
+            .setDstArrayElement(0).setDescriptorCount(1)
+            .setDescriptorType(vk::DescriptorType::eCombinedImageSampler)
+            .setPImageInfo(&imageInfo);
+
+    vkContext->device.updateDescriptorSets({texWrite}, {});
+}
+
 
 
 
 // Helper functions
-void transition_image_layout(
-    vk::Image image,
-    vk::ImageLayout oldLayout,
-    vk::ImageLayout newLayout,
-    vk::AccessFlags2 srcAccessMask,
-    vk::AccessFlags2 dstAccessMask,
-    vk::PipelineStageFlags2 srcStageMask,
-    vk::PipelineStageFlags2 dstStageMask,
-    vk::ImageAspectFlags imageAspectFlags,
-    vk::CommandBuffer currentBuffer
-){
 
-
-    vk::ImageMemoryBarrier2 barrier;
-    barrier.setSrcStageMask(srcStageMask)
-        .setSrcAccessMask(srcAccessMask)
-        .setDstStageMask(dstStageMask)
-        .setDstAccessMask(dstAccessMask)
-        .setOldLayout(oldLayout)
-        .setNewLayout(newLayout)
-        .setSrcQueueFamilyIndex(VK_QUEUE_FAMILY_IGNORED)
-        .setDstQueueFamilyIndex(VK_QUEUE_FAMILY_IGNORED)
-        .setImage(image)
-        .setSubresourceRange(vk::ImageSubresourceRange(imageAspectFlags, 0,1,0,1));
-
-    vk::DependencyInfo dependencyInfo;
-    dependencyInfo.setDependencyFlags({})
-        .setImageMemoryBarrierCount(1)
-        .setPImageMemoryBarriers(&barrier);
-
-    currentBuffer.pipelineBarrier2(dependencyInfo);
-}
 

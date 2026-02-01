@@ -5,4 +5,5 @@
 namespace vkUtils{
 
     bool readFile(const std::string& filename, std::vector<char>& output);
+
 }

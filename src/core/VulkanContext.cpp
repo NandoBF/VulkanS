@@ -21,6 +21,30 @@ static VKAPI_ATTR vk::Bool32 VKAPI_CALL debugCallback(
 
 
 
+
+vk::raii::CommandBuffer VulkanContext::beginSingleTimeCommands() {
+    vk::CommandBufferAllocateInfo allocInfo(commandPool, vk::CommandBufferLevel::ePrimary, 1);
+    vk::raii::CommandBuffer commandBuffer = std::move(device.allocateCommandBuffers(allocInfo).front());
+
+    vk::CommandBufferBeginInfo beginInfo(vk::CommandBufferUsageFlagBits::eOneTimeSubmit);
+    commandBuffer.begin(beginInfo);
+
+    return commandBuffer;
+}
+
+
+void VulkanContext::endSingleTimeCommands(vk::raii::CommandBuffer& commandBuffer){
+    commandBuffer.end();
+    vk::SubmitInfo submitInfo;
+    submitInfo.setCommandBufferCount(1).setPCommandBuffers(&*commandBuffer);
+    graphicsQueue.submit(submitInfo, nullptr);
+    graphicsQueue.waitIdle();
+}
+
+
+
+
+
 void VulkanContext::Init(GLFWwindow* window){
     CreateInstance();
     SetupDebugMessenger();
@@ -385,4 +409,54 @@ uint32_t VulkanContext::findMemoryType(uint32_t typeFilter, vk::MemoryPropertyFl
 
     throw std::runtime_error("Failed to find suitable memory type.");
 }
+
+
+void VulkanContext::transition_image_layout(
+    vk::Image image,
+    vk::ImageLayout oldLayout,
+    vk::ImageLayout newLayout,
+    vk::AccessFlags2 srcAccessMask,
+    vk::AccessFlags2 dstAccessMask,
+    vk::PipelineStageFlags2 srcStageMask,
+    vk::PipelineStageFlags2 dstStageMask,
+    vk::ImageAspectFlags imageAspectFlags,
+    vk::CommandBuffer currentBuffer
+){
+
+
+    vk::ImageMemoryBarrier2 barrier;
+    barrier.setSrcStageMask(srcStageMask)
+        .setSrcAccessMask(srcAccessMask)
+        .setDstStageMask(dstStageMask)
+        .setDstAccessMask(dstAccessMask)
+        .setOldLayout(oldLayout)
+        .setNewLayout(newLayout)
+        .setSrcQueueFamilyIndex(VK_QUEUE_FAMILY_IGNORED)
+        .setDstQueueFamilyIndex(VK_QUEUE_FAMILY_IGNORED)
+        .setImage(image)
+        .setSubresourceRange(vk::ImageSubresourceRange(imageAspectFlags, 0,1,0,1));
+
+    vk::DependencyInfo dependencyInfo;
+    dependencyInfo.setDependencyFlags({})
+        .setImageMemoryBarrierCount(1)
+        .setPImageMemoryBarriers(&barrier);
+
+    currentBuffer.pipelineBarrier2(dependencyInfo);
+}
+
+
+
+
+void VulkanContext::copyBufferToImage(const vk::raii::Buffer& buffer, vk::raii::Image& image, uint32_t width, uint32_t height) {
+    auto commandBuffer = beginSingleTimeCommands();
+
+    vk::BufferImageCopy region(0, 0, 0,
+                               vk::ImageSubresourceLayers(vk::ImageAspectFlagBits::eColor, 0, 0, 1),
+                               {0,0,0},
+                               {width, height, 1});
+
+    commandBuffer.copyBufferToImage(buffer, image, vk::ImageLayout::eTransferDstOptimal, {region});
+    endSingleTimeCommands(commandBuffer);
+}
+
 

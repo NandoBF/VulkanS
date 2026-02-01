@@ -1,11 +1,18 @@
 #include "core/resources.h"
+#include <cstdint>
+#include <cstring>
 #include <memory>
 #include <unordered_map>
 #include <iostream>
 #include <typeindex>
 #include <string>
+#include <vulkan/vulkan.hpp>
 #include <vulkan/vulkan_enums.hpp>
+#include "glm/ext/matrix_transform.hpp"
+#include "glm/fwd.hpp"
+#include "glm/matrix.hpp"
 #include "tiny_gltf.h"
+#include "stb_image.h"
 
 #include "core/VulkanContext.h"
 #include "core/VulkanUtils.h"
@@ -173,15 +180,296 @@ const std::string& ResourceHandle<T>::GetID() const {
 
 
 // Texture class 
-bool Texture::Load() {
-    std::string filePath = "textures/" + GetID() + ".ktx";
+bool Texture::DoLoad() {
+    std::string filePath = "../textures/" + GetID();
+    vk::Format format = vk::Format::eR8G8B8A8Srgb;
 
+    stbi_uc* pixels = stbi_load(filePath.c_str(), &width, &height, &channels, STBI_rgb_alpha);
+    if(!pixels) {
+        std::cout << "Failed to load texture file " << filePath << std::endl;
+        return false;
+    } 
+
+    vk::DeviceSize imageSize = width * height * 4;
+    
+    vk::raii::Buffer stagingBuffer({});
+    vk::raii::DeviceMemory stagingBufferMemory({});
+    
+    vkContext->createBuffer(imageSize, vk::BufferUsageFlagBits::eTransferSrc, vk::MemoryPropertyFlagBits::eHostVisible | vk::MemoryPropertyFlagBits::eHostCoherent, stagingBuffer, stagingBufferMemory);
+
+    void* data = stagingBufferMemory.mapMemory(0, imageSize);
+    memcpy(data, pixels, imageSize);
+    stagingBufferMemory.unmapMemory();
+
+    stbi_image_free(pixels);
+
+    vkContext->createImage(vk::Extent2D((uint32_t)width, (uint32_t)height), format, vk::ImageUsageFlagBits::eTransferDst | vk::ImageUsageFlagBits::eSampled, image, memory);
+
+    auto commandBuffer = vkContext->beginSingleTimeCommands();
+    vkContext->transition_image_layout(*image, vk::ImageLayout::eUndefined, vk::ImageLayout::eTransferDstOptimal, {}, vk::AccessFlagBits2::eTransferWrite, vk::PipelineStageFlagBits2::eTopOfPipe, vk::PipelineStageFlagBits2::eTransfer, vk::ImageAspectFlagBits::eColor, commandBuffer);
+    vkContext->endSingleTimeCommands(commandBuffer);
+
+
+    vkContext->copyBufferToImage(stagingBuffer, image, static_cast<uint32_t>(width), static_cast<uint32_t>(height));
+
+
+    auto commandBuffer2 = vkContext->beginSingleTimeCommands();
+    vkContext->transition_image_layout(*image, vk::ImageLayout::eTransferDstOptimal, vk::ImageLayout::eShaderReadOnlyOptimal, vk::AccessFlagBits2::eTransferWrite, vk::AccessFlagBits2::eShaderRead, vk::PipelineStageFlagBits2::eTransfer, vk::PipelineStageFlagBits2::eFragmentShader, vk::ImageAspectFlagBits::eColor, commandBuffer2);
+    vkContext->endSingleTimeCommands(commandBuffer2);
+
+
+    vkContext->createImageView(*image, format, imageView, vk::ImageAspectFlagBits::eColor);
+
+    // Create sampler
+    vk::SamplerCreateInfo samplerInfo;
+    samplerInfo
+        .setMagFilter(vk::Filter::eLinear)
+        .setMinFilter(vk::Filter::eLinear)
+        .setMipmapMode(vk::SamplerMipmapMode::eLinear)
+        .setAddressModeU(vk::SamplerAddressMode::eRepeat)
+        .setAddressModeV(vk::SamplerAddressMode::eRepeat)
+        .setAddressModeW(vk::SamplerAddressMode::eRepeat);
+
+    samplerInfo.anisotropyEnable = VK_FALSE;
+    samplerInfo.maxAnisotropy = 1.0f;
+
+    sampler = vk::raii::Sampler(vkContext->device, samplerInfo);
+
+    return true;
 }
+
+
+bool Texture::LoadFromBuffer(void* buffer, int width, int height, int channels){
+    this->width = width; this->height = height; this->channels = channels;
+    vk::Format format = vk::Format::eR8G8B8A8Srgb;
+
+    vk::DeviceSize imageSize = width * height * 4;
+
+    vk::raii::Buffer stagingBuffer({});
+    vk::raii::DeviceMemory stagingBufferMemory({});
+    
+    vkContext->createBuffer(imageSize, vk::BufferUsageFlagBits::eTransferSrc, vk::MemoryPropertyFlagBits::eHostVisible | vk::MemoryPropertyFlagBits::eHostCoherent, stagingBuffer, stagingBufferMemory);
+
+    void* data = stagingBufferMemory.mapMemory(0, imageSize);
+    uint8_t* src = static_cast<uint8_t*>(buffer);
+    uint8_t* dst = static_cast<uint8_t*>(data);
+
+
+    for(int i = 0; i < width * height; i++){
+        int dstIdx = i * 4;
+        int srcIdx = i * channels;
+
+        if (channels == 1) {
+            // Grayscale -> R=G=B=Gray, A=255
+            dst[dstIdx + 0] = src[srcIdx + 0];
+            dst[dstIdx + 1] = src[srcIdx + 0];
+            dst[dstIdx + 2] = src[srcIdx + 0];
+            dst[dstIdx + 3] = 255;
+        } 
+        else if (channels == 2) {
+            // Gray + Alpha -> R=G=B=Gray, A=Alpha
+            dst[dstIdx + 0] = src[srcIdx + 0];
+            dst[dstIdx + 1] = src[srcIdx + 0];
+            dst[dstIdx + 2] = src[srcIdx + 0];
+            dst[dstIdx + 3] = src[srcIdx + 1];
+        } 
+        else if (channels == 3) {
+            // RGB -> RGBA
+            dst[dstIdx + 0] = src[srcIdx + 0];
+            dst[dstIdx + 1] = src[srcIdx + 1];
+            dst[dstIdx + 2] = src[srcIdx + 2];
+            dst[dstIdx + 3] = 255;
+        } 
+        else if (channels == 4) {
+            // RGBA -> Direct Copy
+            dst[dstIdx + 0] = src[srcIdx + 0];
+            dst[dstIdx + 1] = src[srcIdx + 1];
+            dst[dstIdx + 2] = src[srcIdx + 2];
+            dst[dstIdx + 3] = src[srcIdx + 3];
+        }
+    }    
+    stagingBufferMemory.unmapMemory();
+
+
+    vkContext->createImage(vk::Extent2D((uint32_t)width, (uint32_t)height), format, vk::ImageUsageFlagBits::eTransferDst | vk::ImageUsageFlagBits::eSampled, image, memory);
+
+    auto commandBuffer = vkContext->beginSingleTimeCommands();
+    vkContext->transition_image_layout(*image, vk::ImageLayout::eUndefined, vk::ImageLayout::eTransferDstOptimal, {}, vk::AccessFlagBits2::eTransferWrite, vk::PipelineStageFlagBits2::eTopOfPipe, vk::PipelineStageFlagBits2::eTransfer, vk::ImageAspectFlagBits::eColor, commandBuffer);
+    vkContext->endSingleTimeCommands(commandBuffer);
+
+
+    vkContext->copyBufferToImage(stagingBuffer, image, static_cast<uint32_t>(width), static_cast<uint32_t>(height));
+
+
+    auto commandBuffer2 = vkContext->beginSingleTimeCommands();
+    vkContext->transition_image_layout(*image, vk::ImageLayout::eTransferDstOptimal, vk::ImageLayout::eShaderReadOnlyOptimal, vk::AccessFlagBits2::eTransferWrite, vk::AccessFlagBits2::eShaderRead, vk::PipelineStageFlagBits2::eTransfer, vk::PipelineStageFlagBits2::eFragmentShader, vk::ImageAspectFlagBits::eColor, commandBuffer2);
+    vkContext->endSingleTimeCommands(commandBuffer2);
+
+
+    vkContext->createImageView(*image, format, imageView, vk::ImageAspectFlagBits::eColor);
+
+    // Create sampler
+    vk::SamplerCreateInfo samplerInfo;
+    samplerInfo
+        .setMagFilter(vk::Filter::eLinear)
+        .setMinFilter(vk::Filter::eLinear)
+        .setMipmapMode(vk::SamplerMipmapMode::eLinear)
+        .setAddressModeU(vk::SamplerAddressMode::eRepeat)
+        .setAddressModeV(vk::SamplerAddressMode::eRepeat)
+        .setAddressModeW(vk::SamplerAddressMode::eRepeat);
+
+    samplerInfo.anisotropyEnable = VK_FALSE;
+    samplerInfo.maxAnisotropy = 1.0f;
+
+    sampler = vk::raii::Sampler(vkContext->device, samplerInfo);
+
+    return true;
+}
+
+bool Texture::DoUnload(){return false;}
+
 
 // ////////////////////////////////////////////
 
 
 // Mesh Resource
+//
+
+void ProcessNode(tinygltf::Model& model, int nodeIndex, const glm::mat4& parentTransform, std::vector<Vertex>& vertices, std::vector<uint32_t>& indices, std::vector<SubMesh>& subMeshes){
+    const tinygltf::Node& node = model.nodes[nodeIndex];
+
+    glm::mat4 localTransform = glm::mat4(1.0f);
+
+    if(node.matrix.size() == 16){
+        localTransform = glm::make_mat4(node.matrix.data());
+    } else {
+        //T * R * S
+        if(node.translation.size() == 3){
+            localTransform = glm::translate(localTransform, glm::vec3(node.translation[0], node.translation[1], node.translation[2]));
+        }
+        if (node.rotation.size() == 4) {
+                    glm::quat q(node.rotation[3], node.rotation[0], node.rotation[1], node.rotation[2]);
+                    localTransform = localTransform * glm::mat4_cast(q);
+                }
+        if (node.scale.size() == 3) {
+            localTransform = glm::scale(localTransform, glm::vec3(node.scale[0], node.scale[1], node.scale[2]));
+        }
+    }
+
+    glm::mat4 globalTransform = parentTransform * localTransform;
+
+    // Vertex and Indice loading logic
+    if(node.mesh > -1){
+        const tinygltf::Mesh& mesh = model.meshes[node.mesh];
+
+        for (const auto& primitive : mesh.primitives){
+            SubMesh subMesh = {};
+            subMesh.firstIndex = static_cast<uint32_t>(indices.size());
+            subMesh.textureIndex = -1;
+
+            if(primitive.material >= 0 && primitive.material < model.materials.size()){
+                const auto& material = model.materials[primitive.material];
+
+                int texIndex = material.pbrMetallicRoughness.baseColorTexture.index;
+                if(texIndex >= 0){
+                    subMesh.textureIndex = texIndex;
+                }
+            }
+
+            uint32_t globalVertexOffset = static_cast<uint32_t>(vertices.size()); 
+
+            const float* positionBuffer = nullptr;
+            const float* texCoordsBuffer = nullptr;
+            size_t vertexCount = 0;
+            int posStride = 0;
+            int texStride = 0;
+
+            // Get position data
+            if(primitive.attributes.find("POSITION") != primitive.attributes.end()) {
+                const tinygltf::Accessor& accessor = model.accessors[primitive.attributes.at("POSITION")];
+                const tinygltf::BufferView& bufferView = model.bufferViews[accessor.bufferView];
+
+                positionBuffer = reinterpret_cast<const float*>(
+                    &model.buffers[bufferView.buffer]
+                    .data[accessor.byteOffset + bufferView.byteOffset]
+                );
+                posStride = accessor.ByteStride(bufferView) ? (accessor.ByteStride(bufferView) / sizeof(float)) : 3;
+                vertexCount = accessor.count;
+            }
+
+            // Get Texture Coord Data 
+            if (primitive.attributes.find("TEXCOORD_0") != primitive.attributes.end()) {
+                const tinygltf::Accessor& accessor = model.accessors[primitive.attributes.at("TEXCOORD_0")];
+                const tinygltf::BufferView& bufferView = model.bufferViews[accessor.bufferView];
+
+                texCoordsBuffer = reinterpret_cast<const float*>(
+                    &model.buffers[bufferView.buffer]
+                    .data[accessor.byteOffset + bufferView.byteOffset]
+                );
+                texStride = accessor.ByteStride(bufferView) ? (accessor.ByteStride(bufferView) / sizeof(float)) : 2;
+            }
+
+
+
+            // Fill vertices
+            for(size_t i = 0; i < vertexCount; i++){
+
+                glm::vec4 pos = {positionBuffer[i*3], positionBuffer[i*3 + 1], positionBuffer[i*3 + 2], 1.0f};
+                pos = globalTransform * pos; 
+
+                Vertex vertex{};
+                vertex.pos = glm::vec3(pos);
+
+                if (texCoordsBuffer) {
+                    vertex.texCoord = {
+                        texCoordsBuffer[i * texStride + 0],
+                        texCoordsBuffer[i * texStride + 1]
+                    };
+                } else {
+                    vertex.texCoord = {0.0f, 0.0f};
+                }
+                vertex.color = {1.0f, 1.0f, 1.0f};
+                vertices.push_back(vertex);
+            }
+
+            // Fill Index
+            if(primitive.indices >= 0){
+                const tinygltf::Accessor& accessor = model.accessors[primitive.indices];
+                const tinygltf::BufferView& bufferView = model.bufferViews[accessor.bufferView];
+                const tinygltf::Buffer& buffer = model.buffers[bufferView.buffer];
+
+                if(accessor.componentType == TINYGLTF_COMPONENT_TYPE_UNSIGNED_SHORT){
+                    const uint16_t* buf = reinterpret_cast<const uint16_t*>(&buffer.data[accessor.byteOffset + bufferView.byteOffset]);
+                    for(size_t i = 0; i < accessor.count; i++){
+                        indices.push_back(static_cast<uint32_t>(buf[i]) + globalVertexOffset); 
+                    }
+                }
+                else if(accessor.componentType == TINYGLTF_COMPONENT_TYPE_UNSIGNED_INT){
+                    const uint32_t* buf = reinterpret_cast<const uint32_t*>(&buffer.data[accessor.byteOffset + bufferView.byteOffset]);
+                    for(size_t i = 0; i < accessor.count; i++){
+                        indices.push_back(buf[i] + globalVertexOffset);
+                    }
+                }
+                else if (accessor.componentType == TINYGLTF_COMPONENT_TYPE_UNSIGNED_BYTE){
+                    const uint8_t* buf = reinterpret_cast<const uint8_t*>(&buffer.data[accessor.byteOffset + bufferView.byteOffset]);
+                    for (size_t i = 0; i < accessor.count; i++) {
+                        indices.push_back(static_cast<uint32_t>(buf[i]) + globalVertexOffset);
+                    }
+                }
+            }
+
+            subMesh.indexCount = static_cast<uint32_t>(indices.size()) - subMesh.firstIndex;
+            subMeshes.push_back(subMesh);
+
+        }
+    }
+
+
+    for(int childIdx : node.children){
+        ProcessNode(model, childIdx, globalTransform, vertices, indices, subMeshes);
+    }
+}
+
 
     // NOTE: This function assumes the data is tightly packed. May need to account for byte strides if models look glitchy
 bool Mesh::DoLoad() {
@@ -206,101 +494,32 @@ bool Mesh::DoLoad() {
     std::vector<Vertex> vertices;
     std::vector<uint32_t> indices;
 
-    for(const auto& mesh : model.meshes) {
-        for ( const auto& primitive : mesh.primitives) {
-            const float* positionBuffer = nullptr;
-            const float* texCoordsBuffer = nullptr;
-            size_t vertexCount = 0;
+    const tinygltf::Scene& scene = model.scenes[model.defaultScene > -1 ? model.defaultScene : 0];
+    for(int nodeIdx : scene.nodes){
+        ProcessNode(model, nodeIdx, glm::mat4(1.0f), vertices, indices, subMeshes);
+    }
 
-            // Get position data
-            if(primitive.attributes.find("POSITION") != primitive.attributes.end()) {
-                const tinygltf::Accessor& accessor = model.accessors[primitive.attributes.at("POSITION")];
-                const tinygltf::BufferView& bufferView = model.bufferViews[accessor.bufferView];
+    // check for textures
+    int textureCount = model.textures.size();
+    textures.resize(textureCount);
+    for(int i = 0; i < textureCount; i++){
+        int textureIdx = model.textures[i].source;
+        std::string texID = GetID() + "_tex_" + std::to_string(i);
+        if(textureIdx >= 0 && textureIdx < model.images.size()){
+            tinygltf::Image& gltfImage = model.images[textureIdx];
 
-                positionBuffer = reinterpret_cast<const float*>(
-                    &model.buffers[bufferView.buffer]
-                    .data[accessor.byteOffset + bufferView.byteOffset]
-                );
-                vertexCount = accessor.count;
-            }
+            std::cout << "I just know it crashes here " << std::endl;
+            textures[i] = new Texture(texID, vkContext);
 
-            // Get Texture Coord Data 
-            if (primitive.attributes.find("TEXCOORD_0") != primitive.attributes.end()) {
-                const tinygltf::Accessor& accessor = model.accessors[primitive.attributes.at("TEXCOORD_0")];
-                const tinygltf::BufferView& bufferView = model.bufferViews[accessor.bufferView];
-
-                texCoordsBuffer = reinterpret_cast<const float*>(
-                    &model.buffers[bufferView.buffer]
-                    .data[accessor.byteOffset + bufferView.byteOffset]
-                );
-            }
-
-            // Fill vertices
-            for(size_t i = 0; i < vertexCount; i++){
-                Vertex vertex{};
-
-                vertex.pos = {
-                    positionBuffer[i * 3 + 0],
-                    positionBuffer[i * 3 + 1],
-                    positionBuffer[i * 3 + 2]
-                };
-
-                if (texCoordsBuffer) {
-                    vertex.texCoord = {
-                        texCoordsBuffer[i * 2 + 0],
-                        texCoordsBuffer[i * 2 + 1]
-                    };
-                } else {
-                    vertex.texCoord = {0.0f, 0.0f};
-                }
-
-                vertex.color = {1.0f, 1.0f, 1.0f};
-
-                vertices.push_back(vertex);
-            }
-
-            // Fill Index
-            if(primitive.indices >= 0){
-                const tinygltf::Accessor& accessor = model.accessors[primitive.indices];
-                const tinygltf::BufferView& bufferView = model.bufferViews[accessor.bufferView];
-                const tinygltf::Buffer& buffer = model.buffers[bufferView.buffer];
-
-                // Cast gltf indices
-
-                // if its uint16_t
-                if(accessor.componentType == TINYGLTF_COMPONENT_TYPE_UNSIGNED_SHORT){
-                    const uint16_t* buf = reinterpret_cast<const uint16_t*>(
-                        &buffer.data[accessor.byteOffset + bufferView.byteOffset]);
-                    
-                    for(size_t i = 0; i < accessor.count; i++){
-                        indices.push_back(static_cast<uint32_t>(buf[i]));
-                    }
-                }
-
-                // if its uint32_t
-                else if(accessor.componentType == TINYGLTF_COMPONENT_TYPE_UNSIGNED_INT){
-                    const uint32_t* buf = reinterpret_cast<const uint32_t*>(
-                        &buffer.data[accessor.byteOffset + bufferView.byteOffset]);
-                    
-                    for(size_t i = 0; i < accessor.count; i++){
-                        indices.push_back(buf[i]);
-                    }
-                }
-
-                // if its byte LMAO, who uses models with 255 indices?
-                else if (accessor.componentType == TINYGLTF_COMPONENT_TYPE_BYTE){
-                    const uint8_t* buf = reinterpret_cast<const uint8_t*>(
-                        &buffer.data[accessor.byteOffset + bufferView.byteOffset]
-                    );
-
-                    for (size_t i = 0; i < accessor.count; i++) {
-                        indices.push_back(static_cast<uint32_t>(buf[i])); 
-                    }
-                } 
-            }
+            textures[i]->LoadFromBuffer(gltfImage.image.data(),
+                                    gltfImage.width,
+                                    gltfImage.height,
+                                    gltfImage.component);
         }
     }
 
+    
+    std::cout << "Mesh loaded with " << vertices.size() << " vertices, " << indices.size() << " indices and " << textures.size() << " textures!" << std::endl;
     CreateVertexBuffer(vertices);
     CreateIndexBuffer(indices);
 
@@ -308,7 +527,6 @@ bool Mesh::DoLoad() {
 
     return true;
 }
-
 void Mesh::CreateVertexBuffer(std::vector<Vertex> vertices){
     vk::DeviceSize bufferSize = sizeof(vertices[0]) * vertices.size();
 
@@ -403,5 +621,9 @@ bool Shader::DoLoad() {
     CreateShaderModule(shaderCode);
     return true;
 }
+
+
+
+
 
 // ////////////////////////////////////////////////////////
