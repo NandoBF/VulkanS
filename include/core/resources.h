@@ -1,21 +1,22 @@
 #pragma once
+#include "core/VulkanContext.h"
 #define GLM_FORCE_DEPTH_ZERO_TO_ONE
 #include <glm/glm.hpp>
 #include <glm/gtc/type_ptr.hpp>
 #include <unordered_map>
 #include <typeindex>
 
-#include "core/VulkanContext.h"
 #include "glm/fwd.hpp"
 
 
 struct Vertex {
     glm::vec3 pos;
     glm::vec3 color;
+    glm::vec3 normal;
     glm::vec2 texCoord;
 
     static vk::VertexInputBindingDescription getBindingDescription();
-    static std::array<vk::VertexInputAttributeDescription, 3> getAttributeDescriptions();
+    static std::array<vk::VertexInputAttributeDescription, 4> getAttributeDescriptions();
     bool operator==(const Vertex& other) const {
         return pos == other.pos && color == other.color && texCoord == other.texCoord;
     }
@@ -112,6 +113,8 @@ private:
 
     VulkanContext* vkContext;
 
+    bool CreateImageFromStagingBuffer(vk::Format format, vk::raii::Buffer& stagingBuffer);
+
 public:
     vk::raii::Image image           = nullptr;  // GPU image
     vk::raii::DeviceMemory memory   = nullptr;  // GPU malloc
@@ -122,6 +125,7 @@ public:
     int width = 0;
     int height = 0;
     int channels = 0;
+    uint32_t mipLevels = 0;
 
 
     explicit Texture(const std::string& id, VulkanContext* vkC) 
@@ -157,7 +161,7 @@ private:
     vk::DeviceSize iBSize                   ;
     uint32_t indexCount                     = 0;
 
-    std::vector<Texture*> textures;
+    std::vector<Texture*> textures; // NOTE: Its probably better to use unique_ptr
     std::vector<SubMesh> subMeshes;
 
     VulkanContext* vkContext;
@@ -170,8 +174,12 @@ public:
     explicit Mesh(const std::string& id, VulkanContext* vkC) 
     : Resource(id), vkContext(vkC) {}
 
+    ~Mesh() override {
+        Unload();
+    }
+
     bool DoLoad() override;
-    bool DoUnload() override{return false;}; // TODO: Implement this 
+    bool DoUnload() override; 
     void Bind(vk::CommandBuffer cmd) const; 
     void Render(vk::CommandBuffer cmd) const;
 
@@ -184,7 +192,7 @@ public:
 };
 
 // TODO: Do this
-class Material : Resource {
+class Material : public Resource {
 private:
 
 public:
@@ -193,19 +201,24 @@ public:
     void SetUniform(std::string name, glm::mat4 m);
 };
 
-class Shader : Resource {
+class Shader : public Resource {
 private:
-    vk::raii::ShaderModule shaderModule;
+    vk::raii::ShaderModule shaderModule = nullptr;
     vk::ShaderStageFlagBits stage;
 
     VulkanContext* vkContext;
 
-public:
+    void CreateShaderModule(std::vector<char> shaderCode);
+
     bool DoLoad() override;
+    bool DoUnload() override;
+public:
+
+    explicit Shader(const std::string& id, VulkanContext* vkC, vk::ShaderStageFlagBits stage)
+    : Resource(id), vkContext(vkC), stage(stage){}
+
 
     vk::ShaderModule GetShaderModule() const { return shaderModule; }
     vk::ShaderStageFlagBits GetStage() const { return stage; }
-private:
-    void CreateShaderModule(std::vector<char> shaderCode);
-
+    void LoadUniversal(); // TODO: Delete this
 };

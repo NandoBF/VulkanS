@@ -18,8 +18,10 @@ private:
     std::unique_ptr<Pipeline> pipeline;
     std::unique_ptr<Renderer> renderer;
 
-    GLFWwindow* window; // TODO: you know what
+    // TODO: Implement everything in this paragraph
+    std::unique_ptr<ResourceManager> resourceManager;
 
+    GLFWwindow* window; // TODO: you know what
     void InitWindow();
 
 public:
@@ -28,4 +30,6 @@ public:
     void Render();
 
 
+    // NOTE: DO NOT FREE THIS POINTER YOU FUCKING IDIOT
+    ResourceManager* GetResourceManager(){ return resourceManager.get(); }
 };

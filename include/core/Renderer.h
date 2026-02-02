@@ -41,7 +41,9 @@ private:
     uint32_t currentFrame = 0;
     uint32_t MAX_FRAMES_IN_FLIGHT = 2;
 
-    Texture* whiteTexture;
+    // NOTE: This should be a unique_ptr
+    Texture* whiteTexture; // Fallback Texture
+
     vk::raii::DescriptorSet whiteTextureDescriptorSet = nullptr;
     Mesh* testMesh;
 

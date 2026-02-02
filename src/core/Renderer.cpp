@@ -242,8 +242,6 @@ void Renderer::CreateSyncObjects(){
 }
 
 
-// TODO: Decide on where to place the vertex and index buffer bindings
-// NOTE: Verify pointers
 void Renderer::RecordCommandBuffer(){
 
     auto &commandBuffer = commandBuffers[currentFrame];
@@ -258,7 +256,8 @@ void Renderer::RecordCommandBuffer(){
         vk::PipelineStageFlagBits2::eColorAttachmentOutput,
         vk::PipelineStageFlagBits2::eColorAttachmentOutput,
         vk::ImageAspectFlagBits::eColor,
-        commandBuffer
+        commandBuffer,
+        1
     );
 
     // new transition for depth image
@@ -271,10 +270,11 @@ void Renderer::RecordCommandBuffer(){
         vk::PipelineStageFlagBits2::eEarlyFragmentTests | vk::PipelineStageFlagBits2::eLateFragmentTests,
         vk::PipelineStageFlagBits2::eEarlyFragmentTests | vk::PipelineStageFlagBits2::eLateFragmentTests,
         vk::ImageAspectFlagBits::eDepth,
-        commandBuffer
+        commandBuffer,
+        1
     );
 
-    vk::ClearValue clearColor = vk::ClearColorValue(0.1f, 0.1f, 0.1f, 1.0f);
+    vk::ClearValue clearColor = vk::ClearColorValue(0.0f, 0.0f, 0.0f, 1.0f);
     vk::ClearValue clearDepth = vk::ClearDepthStencilValue(1.0f, 0);
     vk::RenderingAttachmentInfo attachmentInfo;
     attachmentInfo.setImageView(swapchain->swapChainImageViews[swapchain->imageIndex])
@@ -303,8 +303,6 @@ void Renderer::RecordCommandBuffer(){
     commandBuffer.beginRendering(renderingInfo);
 
     // binds
-
-
     commandBuffer.bindPipeline(vk::PipelineBindPoint::eGraphics, *pipeline->graphicsPipeline);
 
     commandBuffer.setViewport(0, vk::Viewport(0.0f, 0.0f, static_cast<float>(swapchain->swapChainExtent.width), static_cast<float>(swapchain->swapChainExtent.height), 0.0f, 1.0f));
@@ -345,20 +343,22 @@ void Renderer::RecordCommandBuffer(){
         vk::PipelineStageFlagBits2::eColorAttachmentOutput,
         vk::PipelineStageFlagBits2::eBottomOfPipe,
         vk::ImageAspectFlagBits::eColor,
-        commandBuffer 
+        commandBuffer,
+        1
     );
 
 
     commandBuffer.end();
 }
 
-
+// MEM: Creates Texture as pointer, dont forget to free (its only 1 texture so the problem is very minimal, but i dont like it, its pissing me off)
 void Renderer::CreateFallbackTexture(){
     whiteTexture = new Texture("texture.jpg", vkContext);
     
     uint32_t whitePixel = 0xFFFFFFFF; 
     
-    whiteTexture->Load();
+    whiteTexture->LoadFromBuffer(&whitePixel, 1, 1, 4);
+    //whiteTexture->Load();
     
     vk::DescriptorSetAllocateInfo allocInfo(descriptorPool, 1, &*pipeline->textureSetLayout);
     whiteTextureDescriptorSet = std::move(vkContext->device.allocateDescriptorSets(allocInfo).front());

@@ -22,7 +22,6 @@ const std::vector<const char*> deviceExtensions = {
 
 
 
-// TODO: Create the definitions for these functions
 class VulkanContext {
 private:
     void CreateInstance();
@@ -76,9 +75,9 @@ public:
 
     uint32_t findMemoryType(uint32_t typeFilter, vk::MemoryPropertyFlags properties);
 
-    void createImage(vk::Extent2D extent, vk::Format format, vk::ImageUsageFlags usage, vk::raii::Image& image, vk::raii::DeviceMemory& imageMemory);
+    void createImage(vk::Extent2D extent, vk::Format format, vk::ImageUsageFlags usage, vk::raii::Image& image, vk::raii::DeviceMemory& imageMemory, uint32_t mipLevels=1);
 
-    void createImageView(vk::Image image, vk::Format format, vk::raii::ImageView& imageView, vk::ImageAspectFlags aspectFlags);
+    void createImageView(vk::Image image, vk::Format format, vk::raii::ImageView& imageView, vk::ImageAspectFlags aspectFlags=vk::ImageAspectFlagBits::eColor, uint32_t mipLevels=1);
 
     void transition_image_layout(
         vk::Image image,
@@ -89,7 +88,10 @@ public:
         vk::PipelineStageFlags2 srcStageMask,
         vk::PipelineStageFlags2 dstStageMask,
         vk::ImageAspectFlags imageAspectFlags,
-        vk::CommandBuffer currentBuffer
+        vk::CommandBuffer currentBuffer,
+        uint32_t mipLevels
     );
+
+    void generateMipmaps(vk::raii::Image& image, vk::Format imageFormat, int32_t width, int32_t height, uint32_t mipLevels);
 
 };

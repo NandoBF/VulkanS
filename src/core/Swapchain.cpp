@@ -69,8 +69,8 @@ void Swapchain::CreateImageViews(){
 
 void Swapchain::CreateDepthResources(){
     vk::Format depthFormat = FindDepthFormat();
-    vkContext->createImage(swapChainExtent, depthFormat, vk::ImageUsageFlagBits::eDepthStencilAttachment, depthImage, depthImageMemory);
-    vkContext->createImageView(depthImage, depthFormat, depthImageView, vk::ImageAspectFlagBits::eDepth); 
+    vkContext->createImage(swapChainExtent, depthFormat, vk::ImageUsageFlagBits::eDepthStencilAttachment, depthImage, depthImageMemory, 1);
+    vkContext->createImageView(depthImage, depthFormat, depthImageView, vk::ImageAspectFlagBits::eDepth, 1); 
 }
 
 vk::Format Swapchain::FindSupportedFormat(const std::vector<vk::Format>& candidates, vk::ImageTiling tiling, vk::FormatFeatureFlags features){

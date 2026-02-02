@@ -20,22 +20,27 @@ void Pipeline::CreateDescriptorSetLayout(){
     textureSetLayout = vk::raii::DescriptorSetLayout(vkContext->device, texInfo);
 }
 
-// TODO: Place shaders in its own structure
 
 void Pipeline::CreateGraphicsPipeline(){
-    std::vector<char> shaderCode;
-    vkUtils::readFile("./shaders/slang.spv", shaderCode);
-    vk::raii::ShaderModule shaderModule = CreateShaderModule(shaderCode);
+    // std::vector<char> shaderCode;
+    // vkUtils::readFile("./shaders/slang.spv", shaderCode);
+    // vk::raii::ShaderModule shaderModule = CreateShaderModule(shaderCode);
+    Shader* vertexShader = new Shader("slang", vkContext, vk::ShaderStageFlagBits::eVertex);
+    vertexShader->Load();
+
+    Shader* fragShader = new Shader("slang", vkContext, vk::ShaderStageFlagBits::eFragment);
+    fragShader->Load();
 
     // vertex Shader
     vk::PipelineShaderStageCreateInfo vertShaderStageInfo;
     vertShaderStageInfo.setStage(vk::ShaderStageFlagBits::eVertex)
-        .setModule(shaderModule).setPName("vertMain");
+        .setModule(vertexShader->GetShaderModule()).setPName("vertMain");
 
     // fragment Shader
     vk::PipelineShaderStageCreateInfo fragShaderStageInfo;
     fragShaderStageInfo.setStage(vk::ShaderStageFlagBits::eFragment)
-        .setModule(shaderModule).setPName("fragMain");
+        .setModule(fragShader->GetShaderModule()).setPName("fragMain");
+
 
     vk::PipelineShaderStageCreateInfo shaderStages[] = {vertShaderStageInfo, fragShaderStageInfo};
     auto bindingDescription = Vertex::getBindingDescription();
@@ -100,6 +105,9 @@ void Pipeline::CreateGraphicsPipeline(){
     );
     
     graphicsPipeline = vk::raii::Pipeline(vkContext->device, nullptr, pipelineCreateInfoChain.get<vk::GraphicsPipelineCreateInfo>());
+
+    delete vertexShader; 
+    delete fragShader;
 
 }
 

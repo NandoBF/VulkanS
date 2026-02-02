@@ -1,4 +1,6 @@
 #include "core/resources.h"
+#include <algorithm>
+#include <cmath>
 #include <cstdint>
 #include <cstring>
 #include <memory>
@@ -10,6 +12,7 @@
 #include <vulkan/vulkan_enums.hpp>
 #include "glm/ext/matrix_transform.hpp"
 #include "glm/fwd.hpp"
+#include "glm/geometric.hpp"
 #include "glm/matrix.hpp"
 #include "tiny_gltf.h"
 #include "stb_image.h"
@@ -35,11 +38,12 @@ vk::VertexInputBindingDescription Vertex::getBindingDescription(){
     return {0, sizeof(Vertex), vk::VertexInputRate::eVertex};
 }
 
-std::array<vk::VertexInputAttributeDescription, 3> Vertex::getAttributeDescriptions(){
+std::array<vk::VertexInputAttributeDescription, 4> Vertex::getAttributeDescriptions(){
         return {
             vk::VertexInputAttributeDescription(0, 0, vk::Format::eR32G32B32Sfloat, offsetof(Vertex, pos)),
             vk::VertexInputAttributeDescription(1, 0, vk::Format::eR32G32B32Sfloat, offsetof(Vertex, color)),
-            vk::VertexInputAttributeDescription(2, 0, vk::Format::eR32G32Sfloat, offsetof(Vertex, texCoord))
+            vk::VertexInputAttributeDescription(2, 0, vk::Format::eR32G32B32Sfloat, offsetof(Vertex, normal)),
+            vk::VertexInputAttributeDescription(3, 0, vk::Format::eR32G32Sfloat, offsetof(Vertex, texCoord))
         };
 }
 
@@ -180,6 +184,9 @@ const std::string& ResourceHandle<T>::GetID() const {
 
 
 // Texture class 
+
+
+
 bool Texture::DoLoad() {
     std::string filePath = "../textures/" + GetID();
     vk::Format format = vk::Format::eR8G8B8A8Srgb;
@@ -189,6 +196,8 @@ bool Texture::DoLoad() {
         std::cout << "Failed to load texture file " << filePath << std::endl;
         return false;
     } 
+
+    mipLevels = static_cast<uint32_t>(std::floor(std::log2(std::max(width, height)))) + 1;
 
     vk::DeviceSize imageSize = width * height * 4;
     
@@ -203,45 +212,16 @@ bool Texture::DoLoad() {
 
     stbi_image_free(pixels);
 
-    vkContext->createImage(vk::Extent2D((uint32_t)width, (uint32_t)height), format, vk::ImageUsageFlagBits::eTransferDst | vk::ImageUsageFlagBits::eSampled, image, memory);
+    return CreateImageFromStagingBuffer(format, stagingBuffer);
 
-    auto commandBuffer = vkContext->beginSingleTimeCommands();
-    vkContext->transition_image_layout(*image, vk::ImageLayout::eUndefined, vk::ImageLayout::eTransferDstOptimal, {}, vk::AccessFlagBits2::eTransferWrite, vk::PipelineStageFlagBits2::eTopOfPipe, vk::PipelineStageFlagBits2::eTransfer, vk::ImageAspectFlagBits::eColor, commandBuffer);
-    vkContext->endSingleTimeCommands(commandBuffer);
-
-
-    vkContext->copyBufferToImage(stagingBuffer, image, static_cast<uint32_t>(width), static_cast<uint32_t>(height));
-
-
-    auto commandBuffer2 = vkContext->beginSingleTimeCommands();
-    vkContext->transition_image_layout(*image, vk::ImageLayout::eTransferDstOptimal, vk::ImageLayout::eShaderReadOnlyOptimal, vk::AccessFlagBits2::eTransferWrite, vk::AccessFlagBits2::eShaderRead, vk::PipelineStageFlagBits2::eTransfer, vk::PipelineStageFlagBits2::eFragmentShader, vk::ImageAspectFlagBits::eColor, commandBuffer2);
-    vkContext->endSingleTimeCommands(commandBuffer2);
-
-
-    vkContext->createImageView(*image, format, imageView, vk::ImageAspectFlagBits::eColor);
-
-    // Create sampler
-    vk::SamplerCreateInfo samplerInfo;
-    samplerInfo
-        .setMagFilter(vk::Filter::eLinear)
-        .setMinFilter(vk::Filter::eLinear)
-        .setMipmapMode(vk::SamplerMipmapMode::eLinear)
-        .setAddressModeU(vk::SamplerAddressMode::eRepeat)
-        .setAddressModeV(vk::SamplerAddressMode::eRepeat)
-        .setAddressModeW(vk::SamplerAddressMode::eRepeat);
-
-    samplerInfo.anisotropyEnable = VK_FALSE;
-    samplerInfo.maxAnisotropy = 1.0f;
-
-    sampler = vk::raii::Sampler(vkContext->device, samplerInfo);
-
-    return true;
 }
 
 
 bool Texture::LoadFromBuffer(void* buffer, int width, int height, int channels){
     this->width = width; this->height = height; this->channels = channels;
     vk::Format format = vk::Format::eR8G8B8A8Srgb;
+    mipLevels = static_cast<uint32_t>(std::floor(std::log2(std::max(width, height)))) + 1;
+    std::cout << "Texture loaded from buffer with " << mipLevels << " mipLevels" << std::endl;
 
     vk::DeviceSize imageSize = width * height * 4;
 
@@ -290,23 +270,30 @@ bool Texture::LoadFromBuffer(void* buffer, int width, int height, int channels){
     }    
     stagingBufferMemory.unmapMemory();
 
+    return CreateImageFromStagingBuffer(format, stagingBuffer);
+}
 
-    vkContext->createImage(vk::Extent2D((uint32_t)width, (uint32_t)height), format, vk::ImageUsageFlagBits::eTransferDst | vk::ImageUsageFlagBits::eSampled, image, memory);
+
+bool Texture::CreateImageFromStagingBuffer(vk::Format format, vk::raii::Buffer& stagingBuffer){
+
+    vkContext->createImage(vk::Extent2D((uint32_t)width, (uint32_t)height), format, vk::ImageUsageFlagBits::eTransferDst | vk::ImageUsageFlagBits::eSampled, image, memory, mipLevels);
 
     auto commandBuffer = vkContext->beginSingleTimeCommands();
-    vkContext->transition_image_layout(*image, vk::ImageLayout::eUndefined, vk::ImageLayout::eTransferDstOptimal, {}, vk::AccessFlagBits2::eTransferWrite, vk::PipelineStageFlagBits2::eTopOfPipe, vk::PipelineStageFlagBits2::eTransfer, vk::ImageAspectFlagBits::eColor, commandBuffer);
+    vkContext->transition_image_layout(*image, vk::ImageLayout::eUndefined, vk::ImageLayout::eTransferDstOptimal, {}, vk::AccessFlagBits2::eTransferWrite, vk::PipelineStageFlagBits2::eTopOfPipe, vk::PipelineStageFlagBits2::eTransfer, vk::ImageAspectFlagBits::eColor, commandBuffer, mipLevels);
     vkContext->endSingleTimeCommands(commandBuffer);
 
 
     vkContext->copyBufferToImage(stagingBuffer, image, static_cast<uint32_t>(width), static_cast<uint32_t>(height));
 
+    vkContext->generateMipmaps(image, format, width, height, mipLevels);
+
 
     auto commandBuffer2 = vkContext->beginSingleTimeCommands();
-    vkContext->transition_image_layout(*image, vk::ImageLayout::eTransferDstOptimal, vk::ImageLayout::eShaderReadOnlyOptimal, vk::AccessFlagBits2::eTransferWrite, vk::AccessFlagBits2::eShaderRead, vk::PipelineStageFlagBits2::eTransfer, vk::PipelineStageFlagBits2::eFragmentShader, vk::ImageAspectFlagBits::eColor, commandBuffer2);
+    vkContext->transition_image_layout(*image, vk::ImageLayout::eTransferDstOptimal, vk::ImageLayout::eShaderReadOnlyOptimal, vk::AccessFlagBits2::eTransferWrite, vk::AccessFlagBits2::eShaderRead, vk::PipelineStageFlagBits2::eTransfer, vk::PipelineStageFlagBits2::eFragmentShader, vk::ImageAspectFlagBits::eColor, commandBuffer2, mipLevels);
     vkContext->endSingleTimeCommands(commandBuffer2);
 
 
-    vkContext->createImageView(*image, format, imageView, vk::ImageAspectFlagBits::eColor);
+    vkContext->createImageView(*image, format, imageView, vk::ImageAspectFlagBits::eColor, mipLevels);
 
     // Create sampler
     vk::SamplerCreateInfo samplerInfo;
@@ -318,6 +305,9 @@ bool Texture::LoadFromBuffer(void* buffer, int width, int height, int channels){
         .setAddressModeV(vk::SamplerAddressMode::eRepeat)
         .setAddressModeW(vk::SamplerAddressMode::eRepeat);
 
+    samplerInfo.mipLodBias = 0.0f;
+    samplerInfo.minLod = 0.0f;
+    samplerInfo.maxLod = vk::LodClampNone;
     samplerInfo.anisotropyEnable = VK_FALSE;
     samplerInfo.maxAnisotropy = 1.0f;
 
@@ -379,10 +369,12 @@ void ProcessNode(tinygltf::Model& model, int nodeIndex, const glm::mat4& parentT
             uint32_t globalVertexOffset = static_cast<uint32_t>(vertices.size()); 
 
             const float* positionBuffer = nullptr;
+            const float* normalBuffer = nullptr;
             const float* texCoordsBuffer = nullptr;
             size_t vertexCount = 0;
             int posStride = 0;
             int texStride = 0;
+            int normStride = 0;
 
             // Get position data
             if(primitive.attributes.find("POSITION") != primitive.attributes.end()) {
@@ -409,16 +401,39 @@ void ProcessNode(tinygltf::Model& model, int nodeIndex, const glm::mat4& parentT
                 texStride = accessor.ByteStride(bufferView) ? (accessor.ByteStride(bufferView) / sizeof(float)) : 2;
             }
 
+            // Get Normals Data 
+            if (primitive.attributes.find("NORMAL") != primitive.attributes.end()) {
+                const tinygltf::Accessor& accessor = model.accessors[primitive.attributes.at("NORMAL")];
+                const tinygltf::BufferView& bufferView = model.bufferViews[accessor.bufferView];
+
+                normalBuffer = reinterpret_cast<const float*>(
+                    &model.buffers[bufferView.buffer]
+                    .data[accessor.byteOffset + bufferView.byteOffset]
+                );
+                normStride = accessor.ByteStride(bufferView) ? (accessor.ByteStride(bufferView) / sizeof(float)) : 3;
+            }
+
 
 
             // Fill vertices
             for(size_t i = 0; i < vertexCount; i++){
 
-                glm::vec4 pos = {positionBuffer[i*3], positionBuffer[i*3 + 1], positionBuffer[i*3 + 2], 1.0f};
+                glm::vec4 pos = {positionBuffer[i*posStride], positionBuffer[i*posStride + 1], positionBuffer[i*posStride + 2], 1.0f};
                 pos = globalTransform * pos; 
 
                 Vertex vertex{};
                 vertex.pos = glm::vec3(pos);
+
+                if(normalBuffer) {
+                    glm::vec4 norm = {
+                        normalBuffer[i*normStride], 
+                        normalBuffer[i*normStride+1], 
+                        normalBuffer[i*normStride+2], 
+                        0.0f};
+                    vertex.normal = glm::normalize(glm::vec3(globalTransform * norm));
+                } else {
+                    vertex.normal = glm::vec3(0.0f, 0.0f, 1.0f);
+                }
 
                 if (texCoordsBuffer) {
                     vertex.texCoord = {
@@ -471,7 +486,7 @@ void ProcessNode(tinygltf::Model& model, int nodeIndex, const glm::mat4& parentT
 }
 
 
-    // NOTE: This function assumes the data is tightly packed. May need to account for byte strides if models look glitchy
+// NOTE: Allocates Texture* to this->textures. Make sure to free memory
 bool Mesh::DoLoad() {
     std::string filePath = "../models/" + GetID();
 
@@ -527,6 +542,18 @@ bool Mesh::DoLoad() {
 
     return true;
 }
+
+
+bool Mesh::DoUnload(){
+    for(int i = 0; i < textures.size(); i++){
+        delete textures[i];
+    }
+    textures.clear();
+
+    return true;
+}
+
+
 void Mesh::CreateVertexBuffer(std::vector<Vertex> vertices){
     vk::DeviceSize bufferSize = sizeof(vertices[0]) * vertices.size();
 
@@ -594,10 +621,19 @@ void Mesh::Render(vk::CommandBuffer cmd) const {
 // Shader class
 //
 
+// TODO: Separate vertex and fragShaders into its own files
 void Shader::CreateShaderModule(std::vector<char> shaderCode) {
     vk::ShaderModuleCreateInfo createInfo({}, shaderCode.size() * sizeof(char), reinterpret_cast<const uint32_t*>(shaderCode.data()));
     shaderModule = {vkContext->device, createInfo};
 }
+
+void Shader::LoadUniversal(){
+    std::string filePath = "./shaders/" + GetID() + ".spv";
+    std::vector<char> shaderCode;
+    vkUtils::readFile(filePath, shaderCode);
+    CreateShaderModule(shaderCode);
+}
+
 
 bool Shader::DoLoad() {
     std::string extension;
@@ -610,7 +646,7 @@ bool Shader::DoLoad() {
         default: return false;
     }
     
-    std::string filePath = "../shaders/" + GetID() + extension + ".spv";
+    std::string filePath = "./shaders/" + GetID() + ".spv";
 
     // Read shader code
     std::vector<char> shaderCode;
@@ -621,6 +657,9 @@ bool Shader::DoLoad() {
     CreateShaderModule(shaderCode);
     return true;
 }
+
+
+bool Shader::DoUnload(){return false;};
 
 
 

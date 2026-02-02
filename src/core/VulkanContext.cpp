@@ -298,7 +298,7 @@ void VulkanContext::createDeviceLocalBuffer(
 
 }
 
-void VulkanContext::createImage(vk::Extent2D extent, vk::Format format, vk::ImageUsageFlags usage, vk::raii::Image& image, vk::raii::DeviceMemory& imageMemory){
+void VulkanContext::createImage(vk::Extent2D extent, vk::Format format, vk::ImageUsageFlags usage, vk::raii::Image& image, vk::raii::DeviceMemory& imageMemory, uint32_t mipLevels){
     vk::ImageCreateInfo imageInfo;
     imageInfo.setImageType(vk::ImageType::e2D)
         .setFormat(format)
@@ -309,7 +309,8 @@ void VulkanContext::createImage(vk::Extent2D extent, vk::Format format, vk::Imag
         .setTiling(vk::ImageTiling::eOptimal)
         .setUsage(usage)
         .setSharingMode(vk::SharingMode::eExclusive)
-        .setInitialLayout(vk::ImageLayout::eUndefined);
+        .setInitialLayout(vk::ImageLayout::eUndefined)
+        .setMipLevels(mipLevels);
     
     image = device.createImage(imageInfo);
 
@@ -324,13 +325,13 @@ void VulkanContext::createImage(vk::Extent2D extent, vk::Format format, vk::Imag
     image.bindMemory(*imageMemory, 0);
 }
 
-void VulkanContext::createImageView(vk::Image image, vk::Format format, vk::raii::ImageView& imageView, vk::ImageAspectFlags aspectFlags = vk::ImageAspectFlagBits::eColor){
+void VulkanContext::createImageView(vk::Image image, vk::Format format, vk::raii::ImageView& imageView, vk::ImageAspectFlags aspectFlags, uint32_t mipLevels){
     vk::ImageViewCreateInfo viewInfo;
 
     viewInfo.setImage(image)
         .setViewType(vk::ImageViewType::e2D)
         .setFormat(format)
-        .setSubresourceRange({aspectFlags, 0, 1, 0, 1});
+        .setSubresourceRange({aspectFlags, 0, mipLevels, 0, 1});
 
     imageView = device.createImageView(viewInfo);
 }
@@ -420,7 +421,8 @@ void VulkanContext::transition_image_layout(
     vk::PipelineStageFlags2 srcStageMask,
     vk::PipelineStageFlags2 dstStageMask,
     vk::ImageAspectFlags imageAspectFlags,
-    vk::CommandBuffer currentBuffer
+    vk::CommandBuffer currentBuffer,
+    uint32_t mipLevels
 ){
 
 
@@ -434,7 +436,7 @@ void VulkanContext::transition_image_layout(
         .setSrcQueueFamilyIndex(VK_QUEUE_FAMILY_IGNORED)
         .setDstQueueFamilyIndex(VK_QUEUE_FAMILY_IGNORED)
         .setImage(image)
-        .setSubresourceRange(vk::ImageSubresourceRange(imageAspectFlags, 0,1,0,1));
+        .setSubresourceRange(vk::ImageSubresourceRange(imageAspectFlags, 0, mipLevels,0,1));
 
     vk::DependencyInfo dependencyInfo;
     dependencyInfo.setDependencyFlags({})
@@ -460,3 +462,77 @@ void VulkanContext::copyBufferToImage(const vk::raii::Buffer& buffer, vk::raii::
 }
 
 
+// TODO: Generate mipmaps outside runtime!
+void VulkanContext::generateMipmaps(vk::raii::Image& image, vk::Format imageFormat, int32_t width, int32_t height, uint32_t mipLevels){
+
+    // check if the image format supports linear blit-ing
+    vk::FormatProperties formatProperties = physicalDevice.getFormatProperties(imageFormat);
+    if(!(formatProperties.optimalTilingFeatures & vk::FormatFeatureFlagBits::eSampledImageFilterLinear)){
+        throw std::runtime_error("Texture image format does not support linear blitting! Cannot create mipmaps");
+    }
+
+
+    std::unique_ptr<vk::raii::CommandBuffer> commandBuffer = std::make_unique<vk::raii::CommandBuffer>(beginSingleTimeCommands());
+
+    vk::ImageMemoryBarrier barrier(
+        vk::AccessFlagBits::eTransferWrite,     // src mask
+        vk::AccessFlagBits::eTransferRead,      // dst mask
+        vk::ImageLayout::eTransferDstOptimal,   // old layout
+        vk::ImageLayout::eTransferSrcOptimal,   // new layout
+        vk::QueueFamilyIgnored,
+        vk::QueueFamilyIgnored,
+        image
+    );
+
+    barrier.subresourceRange.aspectMask = vk::ImageAspectFlagBits::eColor;
+    barrier.subresourceRange.baseArrayLayer = 0;
+    barrier.subresourceRange.layerCount = 1;
+    barrier.subresourceRange.levelCount = 1;
+
+    int32_t mipWidth = width;
+    int32_t mipHeight = height;
+
+    for(uint32_t i = 1; i < mipLevels; i++){
+        barrier.subresourceRange.baseMipLevel = i - 1;
+        barrier.oldLayout = vk::ImageLayout::eTransferDstOptimal;
+        barrier.newLayout = vk::ImageLayout::eTransferSrcOptimal;
+        barrier.srcAccessMask = vk::AccessFlagBits::eTransferWrite;
+        barrier.dstAccessMask = vk::AccessFlagBits::eTransferRead;
+        
+        commandBuffer->pipelineBarrier(vk::PipelineStageFlagBits::eTransfer, vk::PipelineStageFlagBits::eTransfer, {}, {}, {}, barrier);
+
+        vk::ArrayWrapper1D<vk::Offset3D, 2> offsets, dstOffsets;
+        offsets[0] = vk::Offset3D(0, 0, 0);
+        offsets[1] = vk::Offset3D(mipWidth, mipHeight, 1);
+        dstOffsets[0] = vk::Offset3D(0,0);
+        dstOffsets[1] = vk::Offset3D(
+            mipWidth > 1 ? mipWidth / 2 : 1,
+            mipHeight > 1 ? mipHeight / 2 : 1,
+            1);
+        vk::ImageBlit blit({}, offsets, {}, dstOffsets);
+        blit.srcSubresource = vk::ImageSubresourceLayers(vk::ImageAspectFlagBits::eColor, i - 1, 0, 1);
+        blit.dstSubresource = vk::ImageSubresourceLayers(vk::ImageAspectFlagBits::eColor, i, 0, 1);
+
+        commandBuffer->blitImage(image, vk::ImageLayout::eTransferSrcOptimal, image, vk::ImageLayout::eTransferDstOptimal, {blit}, vk::Filter::eLinear); // NOTE: Needs to be submitted to a queue with graphics capabilities
+
+        barrier.oldLayout = vk::ImageLayout::eTransferSrcOptimal;
+        barrier.newLayout = vk::ImageLayout::eTransferDstOptimal;
+        barrier.srcAccessMask = vk::AccessFlagBits::eTransferRead;
+        barrier.dstAccessMask = vk::AccessFlagBits::eShaderRead;
+
+        commandBuffer->pipelineBarrier(vk::PipelineStageFlagBits::eTransfer, vk::PipelineStageFlagBits::eFragmentShader, {}, {}, {}, barrier);
+
+        if(mipWidth > 1) mipWidth /= 2;
+        if(mipHeight > 1) mipHeight /= 2; 
+    }
+
+    barrier.subresourceRange.baseMipLevel = mipLevels - 1;
+    barrier.oldLayout = vk::ImageLayout::eTransferDstOptimal;
+    barrier.newLayout = vk::ImageLayout::eShaderReadOnlyOptimal;
+    barrier.srcAccessMask = vk::AccessFlagBits::eTransferWrite;
+    barrier.dstAccessMask = vk::AccessFlagBits::eShaderRead;
+
+    commandBuffer->pipelineBarrier(vk::PipelineStageFlagBits::eTransfer, vk::PipelineStageFlagBits::eFragmentShader, {}, {}, {}, barrier);
+
+    endSingleTimeCommands(*commandBuffer.get());
+}
