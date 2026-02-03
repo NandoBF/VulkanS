@@ -1,9 +1,12 @@
 #include "Renderer.h"
+#include "Components.h"
 #include "Swapchain.h"
 #include "VulkanContext.h"
+#include "glm/ext/quaternion_trigonometric.hpp"
 #include "glm/fwd.hpp"
 #include "glm/trigonometric.hpp"
-#include "resources.h"
+#include "core/Resources.h"
+#include "modules/Scene.h"
 #include <iostream>
 #include <utility>
 #include <vulkan/vulkan_enums.hpp>
@@ -19,8 +22,22 @@
 Renderer::Renderer(VulkanContext* vkC, Swapchain* sc, Pipeline* pipeline)
 : vkContext(vkC), swapchain(sc), pipeline(pipeline){
 
-    this->testMesh = new Mesh("gtr.glb", vkContext); 
-    testMesh->DoLoad();
+    // NOTE: TEST AREA
+
+    // this->testMesh = new Mesh("gtr.glb", vkContext); 
+    // testMesh->Load();
+    scene = new Scene();
+    entity = new Entity("car");
+    entity->AddComponent<MeshComponent>("gtr.glb", vkContext);
+
+    glm::quat rotation = glm::angleAxis(glm::radians(90.0f), glm::vec3(1.0f, 0.f, 0.f));
+    rotation *= glm::angleAxis(glm::radians(90.0f), glm::vec3(0.0f, 1.0f, 0.f));
+    entity->AddComponent<TransformComponent>(glm::vec3(0, 0, 0),
+                                             rotation,
+                                             glm::vec3(1, 1, 1));
+    scene->AddObject(entity);
+    std::cout << "Entity added to scene!" << std::endl;
+    // NOTE: TEST AREA END
 
     CreateUniformBuffers();
     CreateDescriptorPool();
@@ -59,10 +76,14 @@ void Renderer::Draw(GLFWwindow* window){
     // reset only if we are actually doing something
     vkContext->device.resetFences(*inFlightFences[currentFrame]);
 
+    std::vector<RenderObject> renderQueue;
+    scene->GetRenderableObjects(renderQueue);
+
     UpdateUniformBuffer(currentFrame);
 
     commandBuffers[currentFrame].reset();
-    RecordCommandBuffer();
+
+    RecordCommandBuffer(renderQueue);
 
     vk::PipelineStageFlags waitDestinationStageMask(vk::PipelineStageFlagBits::eColorAttachmentOutput);
 
@@ -100,8 +121,8 @@ void Renderer::UpdateUniformBuffer(uint32_t currentImage){
     float time = std::chrono::duration<float, std::chrono::seconds::period>(currentTime - startTime).count();
 
     UniformBufferObject ubo;
-    ubo.model = rotate(glm::mat4(1.0), glm::radians(90.0f), glm::vec3(1.0f, 0.0f, 0.0f));
-    ubo.model = rotate(ubo.model, time * glm::radians(90.0f), glm::vec3(0.0f, 1.0f, 0.0f));
+    // ubo.model = rotate(glm::mat4(1.0), glm::radians(90.0f), glm::vec3(1.0f, 0.0f, 0.0f));
+    // ubo.model = rotate(ubo.model, time * glm::radians(90.0f), glm::vec3(0.0f, 1.0f, 0.0f));
     ubo.view = lookAt(glm::vec3(5.0f, 5.0f, 5.0f), glm::vec3(0., 0., 0.), glm::vec3(0., 0., 1.));
     ubo.proj = glm::perspective(glm::radians(45.0f),
                                 static_cast<float>(swapchain->swapChainExtent.width) / static_cast<float>(swapchain->swapChainExtent.height),
@@ -162,8 +183,8 @@ void Renderer::CreateDescriptorSets(){
             .setPBufferInfo(&bufferInfo);
         vkContext->device.updateDescriptorSets({descriptorWrite}, {});
 
-        if(testMesh && !testMesh->GetTextures().empty()){
-            const auto& meshTextures = testMesh->GetTextures();
+        if(entity){
+            const auto& meshTextures = entity->GetComponent<MeshComponent>()->GetMesh()->GetTextures();
 
 
             for(int j = 0; j < meshTextures.size(); j++){
@@ -242,7 +263,10 @@ void Renderer::CreateSyncObjects(){
 }
 
 
-void Renderer::RecordCommandBuffer(){
+
+
+
+void Renderer::RecordCommandBuffer(std::vector<RenderObject> renderables){
 
     auto &commandBuffer = commandBuffers[currentFrame];
 
@@ -310,24 +334,51 @@ void Renderer::RecordCommandBuffer(){
 
     commandBuffer.bindDescriptorSets(vk::PipelineBindPoint::eGraphics, pipeline->pipelineLayout, 0, *descriptorSets[currentFrame], nullptr);
 
-    testMesh->Bind(commandBuffer);
-    const auto& subMeshes = testMesh->GetSubMeshes();
-    const auto& textures = testMesh->GetTextures();
 
-    for(const auto& subMesh : subMeshes){
-        if(subMesh.indexCount == 0) continue; // ? this isnt supposed to happen
-        if(subMesh.textureIndex >= 0 && subMesh.textureIndex < textures.size()){
-            Texture* tex = textures[subMesh.textureIndex];
+    for(auto& r : renderables){
+        Mesh* mesh = r.mesh; 
+        const auto& textures = mesh->GetTextures();
+        const uint8_t* dataPtr = reinterpret_cast<const uint8_t*>(&r.transform);
+        vk::ArrayProxy<const uint8_t> proxy(sizeof(glm::mat4), dataPtr); 
+        
+        commandBuffer.pushConstants(*pipeline->pipelineLayout,vk::ShaderStageFlagBits::eVertex,0, proxy);
+
+        mesh->Bind(commandBuffer);
+
+        if(r.indexCount == 0) continue;
+        if(r.textureIndex >= 0 && r.textureIndex < textures.size()){
+            Texture* tex = textures[r.textureIndex];
 
             if(textureDescriptorSets.count(tex)){
                 commandBuffer.bindDescriptorSets(vk::PipelineBindPoint::eGraphics, pipeline->pipelineLayout, 1, *textureDescriptorSets.at(tex), nullptr);
             }
+
         } else {
             commandBuffer.bindDescriptorSets(vk::PipelineBindPoint::eGraphics, pipeline->pipelineLayout, 1, *whiteTextureDescriptorSet, nullptr);
         }
 
-        commandBuffer.drawIndexed(subMesh.indexCount, 1, subMesh.firstIndex, 0, 0);
+        commandBuffer.drawIndexed(r.indexCount, 1, r.firstIndex, 0, 0);
     }
+
+
+    // testMesh->Bind(commandBuffer);
+    // const auto& subMeshes = testMesh->GetSubMeshes();
+    // const auto& textures = testMesh->GetTextures();
+    //
+    // for(const auto& subMesh : subMeshes){
+    //     if(subMesh.indexCount == 0) continue; // ? this isnt supposed to happen
+    //     if(subMesh.textureIndex >= 0 && subMesh.textureIndex < textures.size()){
+    //         Texture* tex = textures[subMesh.textureIndex];
+    //
+    //         if(textureDescriptorSets.count(tex)){
+    //             commandBuffer.bindDescriptorSets(vk::PipelineBindPoint::eGraphics, pipeline->pipelineLayout, 1, *textureDescriptorSets.at(tex), nullptr);
+    //         }
+    //     } else {
+    //         commandBuffer.bindDescriptorSets(vk::PipelineBindPoint::eGraphics, pipeline->pipelineLayout, 1, *whiteTextureDescriptorSet, nullptr);
+    //     }
+    //
+    //     commandBuffer.drawIndexed(subMesh.indexCount, 1, subMesh.firstIndex, 0, 0);
+    // }
 
     //testMesh->Render(commandBuffer);
     //commandBuffer.drawIndexed(indices.size(), 1, 0, 0, 0);

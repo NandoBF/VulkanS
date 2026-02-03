@@ -1,4 +1,4 @@
-#include "core/resources.h"
+#include "core/Resources.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdint>

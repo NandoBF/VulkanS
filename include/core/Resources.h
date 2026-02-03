@@ -1,5 +1,7 @@
 #pragma once
 #include "core/VulkanContext.h"
+#include "core/Pipeline.h"
+#include <vulkan/vulkan_core.h>
 #define GLM_FORCE_DEPTH_ZERO_TO_ONE
 #include <glm/glm.hpp>
 #include <glm/gtc/type_ptr.hpp>
@@ -178,8 +180,6 @@ public:
         Unload();
     }
 
-    bool DoLoad() override;
-    bool DoUnload() override; 
     void Bind(vk::CommandBuffer cmd) const; 
     void Render(vk::CommandBuffer cmd) const;
 
@@ -189,17 +189,37 @@ public:
 
     const std::vector<Texture*> GetTextures(){return textures;}
     const std::vector<SubMesh> GetSubMeshes(){return subMeshes;}
+
+protected:
+    bool DoLoad() override;
+    bool DoUnload() override; 
 };
+
+
+
 
 // TODO: Do this
 class Material : public Resource {
 private:
+    glm::vec4 colorTint;
+    std::vector<Texture*> textures;
 
+
+    vk::raii::DescriptorSet descriptorSet = nullptr;
+    Pipeline* pipelineRef = nullptr;
 public:
+    explicit Material(const std::string& name) : Resource(name){}
+    void Bind(vk::CommandBuffer cmd) const {};
+    
 
-    void Bind();
-    void SetUniform(std::string name, glm::mat4 m);
+protected:
+    bool DoLoad() override {return false;}
+    bool DoUnload() override {return false;}
 };
+
+
+
+
 
 class Shader : public Resource {
 private:
@@ -222,3 +242,5 @@ public:
     vk::ShaderStageFlagBits GetStage() const { return stage; }
     void LoadUniversal(); // TODO: Delete this
 };
+
+

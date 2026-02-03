@@ -1,6 +1,7 @@
 #include "Pipeline.h"
 #include "VulkanUtils.h"
-#include "resources.h"
+#include "core/Resources.h"
+#include <vulkan/vulkan_enums.hpp>
 #include <vulkan/vulkan_handles.hpp>
 #include <vulkan/vulkan_structs.hpp>
 
@@ -58,6 +59,11 @@ void Pipeline::CreateGraphicsPipeline(){
     vk::PipelineViewportStateCreateInfo viewportState;
     viewportState.setViewportCount(1).setScissorCount(1);
 
+
+    // Push constant
+    vk::PushConstantRange pushConstantRange(vk::ShaderStageFlagBits::eVertex, 0, sizeof(glm::mat4));
+
+
     vk::PipelineRasterizationStateCreateInfo rasterizer({}, vk::False, vk::False, vk::PolygonMode::eFill, vk::CullModeFlagBits::eBack, vk::FrontFace::eCounterClockwise, vk::False, 0.0f, 0.0f, 1.0f, 1.0f);
     
     vk::PipelineMultisampleStateCreateInfo multisampling;
@@ -85,9 +91,11 @@ void Pipeline::CreateGraphicsPipeline(){
     std::array<vk::DescriptorSetLayout, 2> setLayouts = {*descriptorSetLayout, *textureSetLayout};
 
     vk::PipelineLayoutCreateInfo pipelineLayoutInfo;
-    pipelineLayoutInfo.setSetLayoutCount(static_cast<uint32_t>(setLayouts.size()))
+    pipelineLayoutInfo
+        .setSetLayoutCount(static_cast<uint32_t>(setLayouts.size()))
         .setPSetLayouts(setLayouts.data())
-        .setPushConstantRangeCount(0);
+        .setPushConstantRangeCount(1)
+        .setPPushConstantRanges(&pushConstantRange);
 
     pipelineLayout = vk::raii::PipelineLayout(vkContext->device, pipelineLayoutInfo);
 

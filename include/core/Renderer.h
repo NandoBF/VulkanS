@@ -1,19 +1,20 @@
 #pragma once
+#include "Components.h"
 #define GLM_FORCE_DEPTH_ZERO_TO_ONE
 #define GLFW_INCLUDE_VULKAN
 #include "VulkanContext.h"
 #include "Swapchain.h"
 #include "Pipeline.h"
-#include "resources.h"
+#include "modules/Scene.h"
+#include "core/Resources.h"
 #include <vulkan/vulkan_raii.hpp>
 #include <glm/glm.hpp>
 #include <glm/gtc/matrix_transform.hpp>
 
 
 struct UniformBufferObject {
-    glm::mat4 model;
-    glm::mat4 view;
-    glm::mat4 proj;
+    alignas(16) glm::mat4 view;
+    alignas(16) glm::mat4 proj;
 };
 
 
@@ -45,7 +46,8 @@ private:
     Texture* whiteTexture; // Fallback Texture
 
     vk::raii::DescriptorSet whiteTextureDescriptorSet = nullptr;
-    Mesh* testMesh;
+    Entity* entity;
+    Scene* scene;
 
     void CreateDescriptorPool();
 
@@ -54,8 +56,8 @@ private:
     void CreateUniformBuffers();
     void CreateCommandBuffers();
     void CreateSyncObjects();
-    void RecordCommandBuffer();
 
+    void RecordCommandBuffer(std::vector<RenderObject> renderables);
     void UpdateUniformBuffer(uint32_t currentImage);
 
     void CreateFallbackTexture();

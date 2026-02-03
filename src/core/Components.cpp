@@ -3,17 +3,9 @@
 #include <utility>
 #include <vector>
 
-#include "core/components.h"
-#include "core/resources.h"
-
-class Entity;
-
-
-template<typename T>
-size_t ComponentTypeIDSystem::GetTypeID(){
-    static size_t typeID = nextTypeID++;
-    return typeID;
-}
+#include "core/Components.h"
+#include "VulkanContext.h"
+#include "core/Resources.h"
 
 size_t ComponentTypeIDSystem::nextTypeID = 0;
 
@@ -79,6 +71,13 @@ glm::mat4 TransformComponent::GetTransformMatrix() {
 // ////////////////////
 
 // MeshComponent class
+
+MeshComponent::MeshComponent(const std::string& id, VulkanContext* vkC){
+    mesh = new Mesh(id, vkC);
+    mesh->Load();
+}
+
+
 void MeshComponent::Render(vk::CommandBuffer cmd) {
     if(!mesh || !material) return;
 
@@ -87,14 +86,12 @@ void MeshComponent::Render(vk::CommandBuffer cmd) {
     if(!transform) return;
 
     // render mesh with material and transform
-    material->Bind();
-    material->SetUniform("modelMatrix", transform->GetTransformMatrix());
+    //material->Bind(cmd);
     mesh->Render(cmd);
 }
 // /////////////////////////////////////////
 
 // Entity class
-
 void Entity::Initialize() {
     for (auto& component : components) {
         component->Initialize();
@@ -119,53 +116,8 @@ void Entity::Render(vk::CommandBuffer cmd){
 }
 
 
-template<typename T, typename... Args>
-T* Entity::AddComponent(Args&&... args){
-    static_assert(std::is_base_of<Component, T>::value, "T must derive of Component");
-
-    size_t typeID = Component::GetTypeID<T>();
-
-    // Check if component of this type already exists
-    auto it = componentMap.find(typeID);
-    if (it != componentMap.end()) {
-        return static_cast<T*>(it->second);
-    }
-
-    // Create new component
-    auto component = std::make_unique<T>(std::forward<Args>(args)...);
-    T* componentPtr = component.get();
-    componentMap[typeID] = componentPtr;
-    components.push_back(std::move(component));
-    return componentPtr;
-}
 
 
-template<typename T>
-T* Entity::GetComponent(){
-    size_t typeID = Component::GetTypeID<T>();
-    auto it = componentMap.find(typeID);
-    if (it != componentMap.end()) {
-        return static_cast<T*>(it->second);
-    }
-    return nullptr;
-}
-
-template<typename T>
-bool Entity::RemoveComponent() {
-    size_t typeID = Component::GetTypeID<T>();
-    auto it = componentMap.find(typeID);
-    if (it != componentMap.end()) {
-        Component* componentPtr = it->second;
-        componentMap.erase(it);
-
-        for (auto compIt = components.begin(); compIt != components.end(); ++compIt){
-            if (compIt->get() == componentPtr) {
-                components.erase(compIt);
-                return true;
-            }
-        }    
-    }
-    return false;
-}
 
 // ////////////////
+// Instantiations because C++

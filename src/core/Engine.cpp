@@ -1,6 +1,7 @@
 #include "Engine.h"
+#include "Components.h"
 #include "GLFW/glfw3.h"
-#include "resources.h"
+#include "core/Resources.h"
 #include <iostream>
 #include <memory>
 #include <chrono>
@@ -24,6 +25,7 @@ void Engine::Init(){
 
     resourceManager = std::make_unique<ResourceManager>();
     std::cout << "Finished Init!" << std::endl;
+
     Render();
 }
 

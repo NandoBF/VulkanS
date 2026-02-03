@@ -7,11 +7,17 @@ struct VSInput {
 };
 
 struct UniformBuffer {
-    column_major float4x4 model;
     column_major float4x4 view;
     column_major float4x4 proj;
 };
 [[vk::binding(0,0)]] ConstantBuffer<UniformBuffer> ubo;
+
+struct PushConstants{
+    column_major float4x4 model;
+};
+
+[[vk::push_constant]] ConstantBuffer<PushConstants> push;
+
 
 struct VSOutput {
     float4 pos: SV_Position;
@@ -25,10 +31,15 @@ struct VSOutput {
 [shader("vertex")]
 VSOutput vertMain(VSInput input) {
     VSOutput output;
-    output.pos = mul(ubo.proj, mul(ubo.view, mul(ubo.model, float4(input.inPosition, 1.0))));
+
+    float4 worldPos = mul(push.model, float4(input.inPosition, 1.0));
+    output.pos = mul(ubo.proj, mul(ubo.view, worldPos));
+
+    float3 normal = normalize(mul((float3x3)push.model, input.inNormal));
+
     output.fragColor = input.inColor;
     output.fragTexCoord = input.inTexCoord;
-    output.fragNormal = input.inNormal;
+    output.fragNormal = normal;
     return output;
 }
 
