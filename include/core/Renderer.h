@@ -1,5 +1,6 @@
 #pragma once
 #include "Components.h"
+#include <vulkan/vulkan_handles.hpp>
 #define GLM_FORCE_DEPTH_ZERO_TO_ONE
 #define GLFW_INCLUDE_VULKAN
 #include "VulkanContext.h"
@@ -13,6 +14,8 @@
 #include <glm/glm.hpp>
 #include <glm/gtc/matrix_transform.hpp>
 
+
+typedef std::vector<std::unique_ptr<Scene>> ScenesVector;
 
 struct UniformBufferObject {
     alignas(16) glm::mat4 view;
@@ -48,8 +51,6 @@ private:
     Texture* whiteTexture; // Fallback Texture
 
     vk::raii::DescriptorSet whiteTextureDescriptorSet = nullptr;
-    Entity* entity;
-    Scene* scene;
     DebugOverlay* debugOverlay = nullptr;
 
     void CreateDescriptorPool();
@@ -65,9 +66,17 @@ private:
 
     void CreateFallbackTexture();
 
+
+    /**
+     * @brief Checks the cache (textureDescriptorSets) for the texture. If that texture is not cached, it created descriptorSet for it and return the rawHandle for it.
+     *
+     * @param texture The texture from which the vk::DescriptorSet is needed
+     */
+    vk::DescriptorSet GetDescriptorSetForTexture(Texture* texture);
+
 public:
 
     Renderer(VulkanContext* vkC, Swapchain* sc, Pipeline* pipeline);
 
-    void Draw(GLFWwindow* window, RenderStats& renderStats);
+    void Draw(GLFWwindow* window, RenderStats& renderStats, const ScenesVector& scenes);
 };

@@ -12,7 +12,6 @@
 #include <GLFW/glfw3.h>
 
 
-
 class Engine {
 private:
     const int targetFrameRate = 60;
@@ -35,7 +34,7 @@ private:
 
 
     // 
-    std::vector<std::unique_ptr<Scene>> scenes;
+    ScenesVector scenes;
 
 public:
     bool frameBufferResized;

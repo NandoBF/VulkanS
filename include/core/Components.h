@@ -92,7 +92,7 @@ private:
     Material* material  = nullptr;
 
 public:
-    MeshComponent(Mesh* m, Material* mat) : mesh(m), material(mat) {}
+    MeshComponent(Mesh* m, Material* mat);
     MeshComponent(const std::string& id, VulkanContext* vkC); // NOTE: Temporary
     void SetMesh(Mesh* m) { mesh = m; }
     void SetMaterial(Material* mat) { material = mat; }

@@ -73,6 +73,11 @@ glm::mat4 TransformComponent::GetTransformMatrix() {
 
 // MeshComponent class
 
+MeshComponent::MeshComponent(Mesh* mesh, Material* mat)
+: mesh(mesh), material(mat){
+    this->mesh->Load();
+}
+
 MeshComponent::MeshComponent(const std::string& id, VulkanContext* vkC){
     mesh = new Mesh(id, vkC);
     mesh->Load();

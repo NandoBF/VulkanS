@@ -23,25 +23,6 @@
 
 Renderer::Renderer(VulkanContext* vkC, Swapchain* sc, Pipeline* pipeline)
 : vkContext(vkC), swapchain(sc), pipeline(pipeline){
-
-    // NOTE: TEST AREA
-
-    // this->testMesh = new Mesh("gtr.glb", vkContext); 
-    // testMesh->Load();
-
-    scene = new Scene();
-    entity = new Entity("car");
-    entity->AddComponent<MeshComponent>("gtr.glb", vkContext);
-
-    glm::quat rotation = glm::angleAxis(glm::radians(90.0f), glm::vec3(1.0f, 0.f, 0.f));
-    rotation *= glm::angleAxis(glm::radians(90.0f), glm::vec3(0.0f, 1.0f, 0.f));
-    entity->AddComponent<TransformComponent>(glm::vec3(0, 0, 0),
-                                             rotation,
-                                             glm::vec3(1, 1, 1));
-    scene->AddObject(entity);
-    std::cout << "Entity added to scene!" << std::endl;
-    // NOTE: TEST AREA END
-
     CreateUniformBuffers();
     CreateDescriptorPool();
     CreateDescriptorSets(); 
@@ -52,7 +33,7 @@ Renderer::Renderer(VulkanContext* vkC, Swapchain* sc, Pipeline* pipeline)
 }
 
 
-void Renderer::Draw(GLFWwindow* window, RenderStats& renderStats){
+void Renderer::Draw(GLFWwindow* window, RenderStats& renderStats, const ScenesVector& scenes){
     if(!debugOverlay){
          debugOverlay = new DebugOverlay(vkContext, window, swapchain);
     }
@@ -82,8 +63,14 @@ void Renderer::Draw(GLFWwindow* window, RenderStats& renderStats){
     // reset only if we are actually doing something
     vkContext->device.resetFences(*inFlightFences[currentFrame]);
 
+    // Get the Renderable Objects in the scene
+    if(scenes.empty()){
+        throw std::runtime_error("It seems you don't have any scene? Did you create one?");
+    }
+
     std::vector<RenderObject> renderQueue;
-    scene->GetRenderableObjects(renderQueue);
+    scenes[0]->GetRenderableObjects(renderQueue);
+
 
     //debugOver->DrawFPSCounter(0, 1);
 
@@ -191,41 +178,6 @@ void Renderer::CreateDescriptorSets(){
             .setDescriptorType(vk::DescriptorType::eUniformBuffer)
             .setPBufferInfo(&bufferInfo);
         vkContext->device.updateDescriptorSets({descriptorWrite}, {});
-
-        if(entity){
-            const auto& meshTextures = entity->GetComponent<MeshComponent>()->GetMesh()->GetTextures();
-
-
-            for(int j = 0; j < meshTextures.size(); j++){
-                Texture* texture = meshTextures[j];
-
-                // check if already created a set for this texture
-                if(textureDescriptorSets.find(texture) != textureDescriptorSets.end()) continue;
-
-                // allocate the descriptorter
-                vk::DescriptorSetAllocateInfo texAlloc(descriptorPool, 1, &*pipeline->textureSetLayout);
-                std::vector<vk::raii::DescriptorSet> allocated = vkContext->device.allocateDescriptorSets(texAlloc);
-
-                vk::raii::DescriptorSet texSet = std::move(allocated.front()); // Only want the first
-
-
-                vk::DescriptorImageInfo imageInfo;
-                imageInfo.setImageLayout(vk::ImageLayout::eShaderReadOnlyOptimal)
-                    .setImageView(*texture->imageView)
-                    .setSampler(*texture->sampler);
-
-                vk::WriteDescriptorSet texWrite;
-                texWrite.setDstSet(texSet)
-                    .setDstBinding(0)
-                    .setDstArrayElement(0)
-                    .setDescriptorCount(1)
-                    .setDescriptorType(vk::DescriptorType::eCombinedImageSampler)
-                    .setPImageInfo(&imageInfo);
-
-                vkContext->device.updateDescriptorSets({texWrite}, {}); 
-                textureDescriptorSets.insert({texture, std::move(texSet)});
-            }
-        }
     }
 }
 
@@ -358,9 +310,12 @@ void Renderer::RecordCommandBuffer(std::vector<RenderObject> renderables, Render
         if(r.indexCount == 0) continue;
         if(r.textureIndex >= 0 && r.textureIndex < textures.size()){
             Texture* tex = textures[r.textureIndex];
+            vk::DescriptorSet texSet = GetDescriptorSetForTexture(tex);
 
-            if(textureDescriptorSets.count(tex)){
-                commandBuffer.bindDescriptorSets(vk::PipelineBindPoint::eGraphics, pipeline->pipelineLayout, 1, *textureDescriptorSets.at(tex), nullptr);
+            if(texSet){
+                commandBuffer.bindDescriptorSets(vk::PipelineBindPoint::eGraphics, pipeline->pipelineLayout, 1, texSet, nullptr);
+            } else {
+                std::cout << "Did you pass a null texture ?" << std::endl;
             }
 
         } else {
@@ -428,6 +383,42 @@ void Renderer::CreateFallbackTexture(){
     vkContext->device.updateDescriptorSets({texWrite}, {});
 }
 
+
+vk::DescriptorSet Renderer::GetDescriptorSetForTexture(Texture* texture){
+    auto it = textureDescriptorSets.find(texture);
+    
+    //Check cache
+    if(it != textureDescriptorSets.end()){
+        return *it->second; // Found it, return the descriptorSet handle
+    }
+    
+    // Didnt find texture... Create descriptorSets for it
+    // NOTE: Should check if the descriptorPool is full
+    vk::DescriptorSetAllocateInfo texAlloc(descriptorPool, 1, &*pipeline->textureSetLayout);
+    std::vector<vk::raii::DescriptorSet> allocated = vkContext->device.allocateDescriptorSets(texAlloc);
+
+    vk::raii::DescriptorSet texSet = std::move(allocated.front());
+
+    vk::DescriptorImageInfo imageInfo;
+    imageInfo.setImageLayout(vk::ImageLayout::eShaderReadOnlyOptimal);
+    imageInfo.setImageView(*texture->imageView);
+    imageInfo.setSampler(*texture->sampler);
+
+    vk::WriteDescriptorSet texWrite;
+    texWrite.setDstSet(*texSet);
+    texWrite.setDstBinding(0);
+    texWrite.setDstArrayElement(0);
+    texWrite.setDescriptorCount(1);
+    texWrite.setDescriptorType(vk::DescriptorType::eCombinedImageSampler);
+    texWrite.setPImageInfo(&imageInfo);
+
+    vkContext->device.updateDescriptorSets({texWrite}, {});
+    vk::DescriptorSet rawHandle = *texSet; // before moving?
+    textureDescriptorSets.insert({texture, std::move(texSet)});
+
+    return rawHandle;
+
+}
 
 
 

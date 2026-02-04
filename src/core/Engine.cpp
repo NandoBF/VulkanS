@@ -52,7 +52,7 @@ float Engine::BeginFrame(){
 }
 
 void Engine::EndFrame(){
-    renderer->Draw(window, renderStats);
+    renderer->Draw(window, renderStats, scenes);
 
 
     auto endTime = std::chrono::high_resolution_clock::now();
