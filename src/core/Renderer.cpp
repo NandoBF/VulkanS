@@ -7,6 +7,7 @@
 #include "glm/fwd.hpp"
 #include "glm/trigonometric.hpp"
 #include "core/Resources.h"
+#include "imgui_impl_vulkan.h"
 #include "modules/Scene.h"
 #include <iostream>
 #include <utility>
@@ -51,10 +52,10 @@ Renderer::Renderer(VulkanContext* vkC, Swapchain* sc, Pipeline* pipeline)
 }
 
 
-void Renderer::Draw(GLFWwindow* window){
-    // if(!debugOver){
-    //     debugOver = new DebugOverlay(vkContext, window, swapchain->swapChainImageFormat);
-    // }
+void Renderer::Draw(GLFWwindow* window, RenderStats& renderStats){
+    if(!debugOverlay){
+         debugOverlay = new DebugOverlay(vkContext, window, swapchain);
+    }
 
     auto fenceResult = vkContext->device.waitForFences(*inFlightFences[currentFrame], vk::True, UINT64_MAX);
     if (fenceResult != vk::Result::eSuccess) {
@@ -84,14 +85,13 @@ void Renderer::Draw(GLFWwindow* window){
     std::vector<RenderObject> renderQueue;
     scene->GetRenderableObjects(renderQueue);
 
-    //debugOver->NewFrame();
     //debugOver->DrawFPSCounter(0, 1);
 
     UpdateUniformBuffer(currentFrame);
 
     commandBuffers[currentFrame].reset();
 
-    RecordCommandBuffer(renderQueue);
+    RecordCommandBuffer(renderQueue, renderStats);
 
     vk::PipelineStageFlags waitDestinationStageMask(vk::PipelineStageFlagBits::eColorAttachmentOutput);
 
@@ -156,6 +156,7 @@ void Renderer::CreateDescriptorPool(){
     vk::DescriptorPoolCreateInfo poolInfo(vk::DescriptorPoolCreateFlagBits::eFreeDescriptorSet, 1000, poolSize.size(), poolSize.data());
 
     descriptorPool = vk::raii::DescriptorPool(vkContext->device, poolInfo);
+
 }
 
 void Renderer::CreateDescriptorSetLayout(){
@@ -274,7 +275,7 @@ void Renderer::CreateSyncObjects(){
 
 
 
-void Renderer::RecordCommandBuffer(std::vector<RenderObject> renderables){
+void Renderer::RecordCommandBuffer(std::vector<RenderObject> renderables, RenderStats& renderStats){
 
     auto &commandBuffer = commandBuffers[currentFrame];
 
@@ -343,6 +344,7 @@ void Renderer::RecordCommandBuffer(std::vector<RenderObject> renderables){
     commandBuffer.bindDescriptorSets(vk::PipelineBindPoint::eGraphics, pipeline->pipelineLayout, 0, *descriptorSets[currentFrame], nullptr);
 
 
+    Mesh* lastMesh = nullptr;
     for(auto& r : renderables){
         Mesh* mesh = r.mesh; 
         const auto& textures = mesh->GetTextures();
@@ -366,32 +368,19 @@ void Renderer::RecordCommandBuffer(std::vector<RenderObject> renderables){
         }
 
         commandBuffer.drawIndexed(r.indexCount, 1, r.firstIndex, 0, 0);
+        renderStats.drawCalls++;
+        if(lastMesh != mesh){
+            renderStats.vertexCount += mesh->GetVertexCount();
+        }
+        lastMesh = mesh;
     }
 
-    //debugOver->Render(commandBuffer);
+    if(debugOverlay){
+        debugOverlay->NewFrame();
+        debugOverlay->DrawFPSCounter(renderStats);
+        debugOverlay->Render(commandBuffer);
+    }
 
-
-    // testMesh->Bind(commandBuffer);
-    // const auto& subMeshes = testMesh->GetSubMeshes();
-    // const auto& textures = testMesh->GetTextures();
-    //
-    // for(const auto& subMesh : subMeshes){
-    //     if(subMesh.indexCount == 0) continue; // ? this isnt supposed to happen
-    //     if(subMesh.textureIndex >= 0 && subMesh.textureIndex < textures.size()){
-    //         Texture* tex = textures[subMesh.textureIndex];
-    //
-    //         if(textureDescriptorSets.count(tex)){
-    //             commandBuffer.bindDescriptorSets(vk::PipelineBindPoint::eGraphics, pipeline->pipelineLayout, 1, *textureDescriptorSets.at(tex), nullptr);
-    //         }
-    //     } else {
-    //         commandBuffer.bindDescriptorSets(vk::PipelineBindPoint::eGraphics, pipeline->pipelineLayout, 1, *whiteTextureDescriptorSet, nullptr);
-    //     }
-    //
-    //     commandBuffer.drawIndexed(subMesh.indexCount, 1, subMesh.firstIndex, 0, 0);
-    // }
-
-    //testMesh->Render(commandBuffer);
-    //commandBuffer.drawIndexed(indices.size(), 1, 0, 0, 0);
 
     commandBuffer.endRendering();
 

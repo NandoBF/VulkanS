@@ -6,6 +6,7 @@
 #include "Renderer.h"
 #include "VulkanContext.h"
 #include "Swapchain.h"
+#include "modules/RenderTypes.h"
 #include "vulkan/vulkan_raii.hpp"
 #include <memory>
 #include <GLFW/glfw3.h>
@@ -15,6 +16,7 @@
 class Engine {
 private:
     const int targetFrameRate = 60;
+    RenderStats renderStats{};
 
     std::unique_ptr<VulkanContext> vkContext; 
     std::unique_ptr<Swapchain> swapchain;
@@ -27,8 +29,10 @@ private:
     GLFWwindow* window; // TODO: you know what
     void InitWindow();
 
+    std::chrono::high_resolution_clock::time_point lastFrameTimePoint;
     std::chrono::high_resolution_clock::time_point frameStartTime;
     const std::chrono::microseconds targetFrameTime = std::chrono::microseconds(1000000 / targetFrameRate);
+
 
     // 
     std::vector<std::unique_ptr<Scene>> scenes;
@@ -41,8 +45,7 @@ public:
     float BeginFrame();
     void EndFrame();
     void Init();
-    void Render();
-
+    void Cleanup();
 
     // NOTE: DO NOT FREE THIS POINTER YOU FUCKING IDIOT
     /**

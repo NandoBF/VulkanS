@@ -30,6 +30,7 @@ public:
     vk::raii::ImageView depthImageView          = nullptr;
 
     uint32_t imageIndex;
+    uint32_t minImageCount;
 
     Swapchain(VulkanContext* vkContext, GLFWwindow* window);
 

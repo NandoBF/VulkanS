@@ -438,6 +438,8 @@ bool Mesh::DoLoad() {
     CreateIndexBuffer(indices);
 
     indexCount = static_cast<uint32_t>(indices.size());
+    vertexCount = static_cast<uint32_t>(vertices.size());
+    
 
     return true;
 }

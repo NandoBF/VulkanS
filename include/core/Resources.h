@@ -192,6 +192,7 @@ public:
 
     const std::vector<Texture*> GetTextures(){return textures;}
     const std::vector<SubMesh> GetSubMeshes(){return subMeshes;}
+    const uint32_t GetVertexCount(){ return vertexCount; }
 
 protected:
     bool DoLoad() override;

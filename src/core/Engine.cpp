@@ -25,7 +25,6 @@ void Engine::Init(){
 
     resourceManager = std::make_unique<ResourceManager>(vkContext.get());
     std::cout << "Finished Init!" << std::endl;
-    Render();
 }
 
 
@@ -38,42 +37,35 @@ bool Engine::isRunning() const {
 float Engine::BeginFrame(){
     frameStartTime = std::chrono::high_resolution_clock::now();
 
+    std::chrono::duration<float> deltaDuration = frameStartTime - lastFrameTimePoint;
+    float dt = deltaDuration.count();
+
+    renderStats.deltaTime = dt;
+    renderStats.fps = (dt > 0.0f) ? (1.0f / dt) : 0.0f;
+
+    renderStats.Reset();
+    lastFrameTimePoint = frameStartTime;
+
     glfwPollEvents();
 
-    return 1.0f/60.0f; // TODO: Calculate real delta time later
+    return dt; 
 }
 
 void Engine::EndFrame(){
+    renderer->Draw(window, renderStats);
 
-    renderer->Draw(window);
 
     auto endTime = std::chrono::high_resolution_clock::now();
     auto frameTime = std::chrono::duration_cast<std::chrono::microseconds>(endTime - frameStartTime);
+
     if (frameTime < targetFrameTime) {
         std::this_thread::sleep_for(targetFrameTime - frameTime);
-    
     }
 }
 
 
-void Engine::Render(){
-    const auto targetFrameTime = std::chrono::microseconds(1000000 / 60);
-
-
-
-    while(!glfwWindowShouldClose(window)){
-        auto startTime = std::chrono::high_resolution_clock::now();
-
-        glfwPollEvents();
-        renderer->Draw(window);
-
-        auto endTime = std::chrono::high_resolution_clock::now();
-        auto frameTime = std::chrono::duration_cast<std::chrono::microseconds>(endTime - startTime);
-        if (frameTime < targetFrameTime) {
-            std::this_thread::sleep_for(targetFrameTime - frameTime);
-        
-        }
-    }
+// TODO: DO THIS
+void Engine::Cleanup(){
     vkContext->device.waitIdle();
 }
 

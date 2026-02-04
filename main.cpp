@@ -13,13 +13,11 @@ int main(void) {
 
 
         while(engine.isRunning()){
-            engine.BeginFrame();
-
-
-
+            float deltaTime = engine.BeginFrame();
 
             engine.EndFrame();
         }
+        engine.Cleanup();
 
     } catch(const std::exception& e){
         std::cerr << "Critical error: " << e.what() << std::endl;

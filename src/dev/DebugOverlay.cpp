@@ -1,145 +1,186 @@
 #include "dev/DebugOverlay.h"
+#include "GLFW/glfw3.h"
 #include "VulkanContext.h"
+#include "imgui.h"
+#include "imgui_impl_glfw.h"
+#include "imgui_impl_vulkan.h"
+#include "modules/RenderTypes.h"
 #include <iostream>
-//
-// DebugOverlay::DebugOverlay(VulkanContext* context, GLFWwindow* window, vk::Format swapChainFormat) 
-//     : vkContext(context) {
-//
-//     // 1. Create Descriptor Pool
-//     // ImGui needs a generous pool size for internal structures and font textures.
-//     // The sizes below are copied from the official ImGui example.
-//     VkDescriptorPoolSize pool_sizes[] =
-//     {
-//         { VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1000 },
-//         { VK_DESCRIPTOR_TYPE_SAMPLER, 1000 },
-//         { VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, 1000 },
-//         { VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, 1000 },
-//         { VK_DESCRIPTOR_TYPE_UNIFORM_TEXEL_BUFFER, 1000 },
-//         { VK_DESCRIPTOR_TYPE_STORAGE_TEXEL_BUFFER, 1000 },
-//         { VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, 1000 },
-//         { VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1000 },
-//         { VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC, 1000 },
-//         { VK_DESCRIPTOR_TYPE_STORAGE_BUFFER_DYNAMIC, 1000 },
-//         { VK_DESCRIPTOR_TYPE_INPUT_ATTACHMENT, 1000 }
-//     };
-//
-//     vk::DescriptorPoolCreateInfo poolInfo(
-//         vk::DescriptorPoolCreateFlagBits::eFreeDescriptorSet, 
-//         1000, 
-//         (uint32_t)std::size(pool_sizes), 
-//         reinterpret_cast<vk::DescriptorPoolSize*>(pool_sizes)
-//     );
-//
-//     imguiPool = vk::raii::DescriptorPool(context->device, poolInfo);
-//
-//     // 2. Initialize ImGui Context
-//     IMGUI_CHECKVERSION();
-//     ImGui::CreateContext();
-//     ImGuiIO& io = ImGui::GetIO(); (void)io;
-//     io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard; // Enable Keyboard Controls
-//     io.ConfigFlags |= ImGuiConfigFlags_DockingEnable;     // Enable Docking
-//
-//     ImGui::StyleColorsDark();
-//
-//     // 3. Init GLFW Backend
-//     // 'true' installs the GLFW callbacks (mouse/keyboard) automatically.
-//     ImGui_ImplGlfw_InitForVulkan(window, true);
-//
-//     // 4. Init Vulkan Backend
-//     ImGui_ImplVulkan_InitInfo initInfo = {};
-//
-//     // We must cast C++ RAII wrappers to C handles using the dereference operator (*)
-//     initInfo.Instance = *context->instance;
-//     initInfo.PhysicalDevice = *context->physicalDevice;
-//     initInfo.Device = *context->device;
-//     initInfo.QueueFamily = context->graphicsIndex;
-//     initInfo.Queue = *context->graphicsQueue;
-//     initInfo.DescriptorPool = *imguiPool;
-//     initInfo.MinImageCount = 3; 
-//     initInfo.ImageCount = 3;
-//     //initInfo.MSAASamples = VK_SAMPLE_COUNT_1_BIT;
-//
-//     // --- DYNAMIC RENDERING SETUP ---
-//     // This is the crucial part that differs from the example file.
-//     // We tell ImGui we are NOT using a RenderPass, but writing directly to a specific format.
-//     initInfo.UseDynamicRendering = true;
-//     //initInfo.ColorAttachmentFormat = (VkFormat)swapChainFormat; 
-//
-//     // Initialize
-//     ImGui_ImplVulkan_Init(&initInfo);
-//
-//     // 5. Upload Fonts (Essential step)
-//     UploadFonts();
-// }
-//
-// DebugOverlay::~DebugOverlay() {
-//     // Cleanup in reverse order
-//     ImGui_ImplVulkan_Shutdown();
-//     ImGui_ImplGlfw_Shutdown();
-//     ImGui::DestroyContext();
-//     // imguiPool is RAII, so it cleans itself up here automatically
-// }
-//
-// void DebugOverlay::UploadFonts() {
-//     // 1. Create a temporary command buffer
-//     vk::CommandBufferAllocateInfo allocInfo(*vkContext->commandPool, vk::CommandBufferLevel::ePrimary, 1);
-//     vk::raii::CommandBuffers cmdBuffers(vkContext->device, allocInfo);
-//     vk::raii::CommandBuffer& cmd = cmdBuffers.front();
-//
-//     // 2. Begin recording
-//     cmd.begin({ vk::CommandBufferUsageFlagBits::eOneTimeSubmit });
-//
-//     cmd.end();
-//
-//     vk::SubmitInfo submitInfo;
-//     submitInfo.setCommandBufferCount(1).setPCommandBuffers(&*cmd);
-//
-//     vkContext->graphicsQueue.submit(submitInfo, nullptr);
-//     vkContext->graphicsQueue.waitIdle(); 
-//
-// }
-//
-// void DebugOverlay::DrawFPSCounter(float deltaTime, size_t vertCount) {
-//     // 1. Calculate smooth FPS
-//     frameTimeSum += deltaTime;
-//     frameCount++;
-//     if (frameTimeSum >= 0.2f) { // Update stats every 200ms
-//         currentFPS = (float)frameCount / frameTimeSum;
-//         frameCount = 0;
-//         frameTimeSum = 0.0f;
-//     }
-//
-//     // 2. Draw Window
-//     if (ImGui::Begin("Engine Stats")) {
-//         ImGui::Text("Performance");
-//         ImGui::Separator();
-//         ImGui::Text("FPS: %.1f", currentFPS);
-//         ImGui::Text("Frame Time: %.3f ms", deltaTime * 1000.0f);
-//
-//         ImGui::Spacing();
-//         ImGui::Text("Scene");
-//         ImGui::Separator();
-//         ImGui::Text("Vertices: %zu", vertCount);
-//
-//         if (ImGui::Button("Reset Camera")) {
-//             std::cout << "Reset Button Clicked!" << std::endl;
-//         }
-//     }
-//     ImGui::End();
-// }
-//
-// void DebugOverlay::Render(vk::CommandBuffer cmd) {
-//     // Finalize the draw data
-//     ImGui::Render();
-//
-//     // Record the draw commands into the provided command buffer.
-//     // NOTE: This uses the raw VkCommandBuffer handle because ImGui is a C library.
-//     ImGui_ImplVulkan_RenderDrawData(ImGui::GetDrawData(), cmd);
-// }
-//
-//
-// void DebugOverlay::NewFrame() {
-//     ImGui_ImplVulkan_NewFrame();
-//     ImGui_ImplGlfw_NewFrame();
-//     ImGui::NewFrame();
-// }
+#include <iterator>
+#include <vulkan/vulkan.hpp>
+#include <vulkan/vulkan_core.h>
+#include <vulkan/vulkan_enums.hpp>
+#include <vulkan/vulkan_raii.hpp>
+
+
+DebugOverlay::DebugOverlay(VulkanContext* vkC, GLFWwindow* window, Swapchain* swapchain)
+: vkContext(vkC), window(window), swapchain(swapchain){
+
+    vk::DescriptorPoolSize debugOverPoolSize(vk::DescriptorType::eCombinedImageSampler, IMGUI_IMPL_VULKAN_MINIMUM_IMAGE_SAMPLER_POOL_SIZE);
+
+    vk::DescriptorPoolCreateInfo poolInfo = {};
+    poolInfo.flags = vk::DescriptorPoolCreateFlagBits::eFreeDescriptorSet;
+    poolInfo.maxSets = IMGUI_IMPL_VULKAN_MINIMUM_IMAGE_SAMPLER_POOL_SIZE;
+    poolInfo.poolSizeCount = 1;
+    poolInfo.pPoolSizes = &debugOverPoolSize;
+    imguiPool = vk::raii::DescriptorPool(vkContext->device, poolInfo);
+
+
+
+    IMGUI_CHECKVERSION();
+    ImGui::CreateContext();
+
+    ImGuiIO& io = ImGui::GetIO(); (void)io;
+    
+    io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;
+    io.ConfigFlags |= ImGuiConfigFlags_DockingEnable;
+
+    int width, height, fbWidth, fbHeight;
+    glfwGetWindowSize(window, &width, &height);
+    glfwGetFramebufferSize(window, &fbWidth, &fbHeight);
+
+    float scale = (float)fbWidth / (float)width;
+
+    ImFontConfig fontConfig;
+    fontConfig.SizePixels = 13.0f * scale;
+    io.Fonts->AddFontDefault(&fontConfig);
+    
+
+    float main_scale = ImGui_ImplGlfw_GetContentScaleForMonitor(glfwGetPrimaryMonitor());
+    ImGui::StyleColorsDark();
+    ImGuiStyle& style = ImGui::GetStyle();
+    style.ScaleAllSizes(scale);
+    style.FontScaleDpi = main_scale;
+
+
+
+    ImGui_ImplGlfw_InitForVulkan(window, true);
+    ImGui_ImplVulkan_InitInfo init_info = {};
+    init_info.ApiVersion = vk::ApiVersion14;
+    init_info.Instance = *vkContext->instance;
+    init_info.PhysicalDevice = *vkContext->physicalDevice;
+    init_info.Device = *vkContext->device;
+    //init_info.QueueFamily = vkContext->graphicsIndex;
+    init_info.Queue = *vkContext->graphicsQueue;
+    init_info.MinImageCount = swapchain->minImageCount;
+    init_info.ImageCount = swapchain->swapChainImages.size();
+    init_info.DescriptorPool = *imguiPool;
+    init_info.PipelineInfoMain.MSAASamples = VK_SAMPLE_COUNT_1_BIT;
+    init_info.UseDynamicRendering = true;
+    init_info.PipelineInfoMain.PipelineRenderingCreateInfo.sType = {VK_STRUCTURE_TYPE_PIPELINE_RENDERING_CREATE_INFO};
+    init_info.PipelineInfoMain.PipelineRenderingCreateInfo.colorAttachmentCount = 1;
+    init_info.PipelineInfoMain.PipelineRenderingCreateInfo.pColorAttachmentFormats = reinterpret_cast<const VkFormat*>(&swapchain->swapChainImageFormat);
+    init_info.PipelineInfoMain.PipelineRenderingCreateInfo.depthAttachmentFormat = static_cast<VkFormat>(vk::Format::eD32Sfloat);
+
+
+    ImGui_ImplVulkan_Init(&init_info);
+
+    ImVec4 clear_color = ImVec4(0.45f, 0.55f, 0.60f, 1.00f);
+
+}
+
+void DebugOverlay::NewFrame(){
+
+    ImGui_ImplVulkan_NewFrame();
+    ImGui_ImplGlfw_NewFrame();
+
+    // Wayland problems?
+    ImGuiIO& io = ImGui::GetIO();
+    float widthScale = (float)swapchain->swapChainExtent.width / io.DisplaySize.x;
+    float heightScale = (float)swapchain->swapChainExtent.height / io.DisplaySize.y;
+    io.DisplayFramebufferScale = ImVec2(widthScale, heightScale);
+
+    ImGui::NewFrame();
+}
+
+
+void DebugOverlay::DrawFPSCounter(RenderStats renderStats){
+    frameTimeSum += renderStats.deltaTime;
+    frameCount++;
+
+    if(frameTimeSum >= 0.5f){
+        frameTimeSum = 0.0f;
+        frameCount = 0;
+    }
+    currentFPS = renderStats.fps;
+
+    ImGuiWindowFlags window_flags = 
+        ImGuiWindowFlags_NoDecoration |
+        ImGuiWindowFlags_AlwaysAutoResize |
+        ImGuiWindowFlags_NoSavedSettings |
+        ImGuiWindowFlags_NoFocusOnAppearing |
+        ImGuiWindowFlags_NoNav;
+
+    const float PAD = 10.0f;
+    const ImGuiViewport* viewport = ImGui::GetMainViewport();
+    ImVec2 work_pos = viewport->WorkPos;
+    ImVec2 work_size = viewport->WorkSize;
+    ImVec2 window_pos, window_pos_pivot;
+
+    window_pos.x = work_pos.x + work_size.x - PAD;
+    window_pos.y = work_pos.y + PAD;
+    window_pos_pivot.x = 1.0f;
+    window_pos_pivot.y = 0.0f;
+    
+    ImGui::SetNextWindowPos(window_pos, ImGuiCond_Always, window_pos_pivot);
+    ImGui::SetNextWindowBgAlpha(0.35f); // Transparent background
+    
+    if (ImGui::Begin("Performance Overlay", nullptr, window_flags)) {
+        
+        ImVec4 fpsColor = (currentFPS >= 60.0f) ? ImVec4(0, 1, 0, 1) : // Green
+                          (currentFPS >= 30.0f) ? ImVec4(1, 1, 0, 1) : // Yellow
+                                                  ImVec4(1, 0, 0, 1);  // Red
+
+        ImGui::Text("FPS: ");
+        ImGui::SameLine();
+        ImGui::TextColored(fpsColor, "%.1f", currentFPS);
+        
+        float avgFrameTimeMs = (currentFPS > 0.0f) ? (1000.0f / currentFPS) : 0.0f;
+        ImGui::Text("Frame Time: %.3f ms", avgFrameTimeMs);
+
+        ImGui::Separator();
+
+        ImGui::Text("Vertices: %zu", renderStats.vertexCount);
+
+        if (ImGui::IsMousePosValid()) {
+             ImGui::Text("Mouse: (%.1f, %.1f)", ImGui::GetIO().MousePos.x, ImGui::GetIO().MousePos.y);
+        }
+    }
+    ImGui::End();
+
+}
+
+
+void DebugOverlay::Render(vk::CommandBuffer cmd){
+
+
+    ImGui::Render();
+    ImDrawData* draw_data = ImGui::GetDrawData();
+    const bool is_minimized = (draw_data->DisplaySize.x <= 0 || draw_data->DisplaySize.y <= 0);
+
+    if(!is_minimized){
+        vk::Viewport viewport{};
+        viewport.x = 0; viewport.y = 0;
+        
+        viewport.width = static_cast<float>(swapchain->swapChainExtent.width);
+        viewport.height = static_cast<float>(swapchain->swapChainExtent.height);
+        viewport.minDepth = 0.0f;
+        viewport.maxDepth = 1.0f;
+        cmd.setViewport(0, 1, &viewport);
+
+        vk::Rect2D scissor{};
+        scissor.offset = vk::Offset2D(0,0);
+        scissor.extent = swapchain->swapChainExtent;
+        cmd.setScissor(0, 1, &scissor);
+
+
+        ImGui_ImplVulkan_RenderDrawData(draw_data, cmd);
+    }
+}
+
+void DebugOverlay::Cleanup(){
+    ImGui_ImplVulkan_Shutdown();
+    ImGui_ImplGlfw_Shutdown();
+
+    ImGui::DestroyContext();
+}

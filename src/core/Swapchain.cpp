@@ -34,7 +34,7 @@ void Swapchain::CreateSwapChain(GLFWwindow* window){
     auto surfaceCapabilities = physicalDevice.getSurfaceCapabilitiesKHR(surface);
     swapChainImageFormat = chooseSwapSurfaceFormat(physicalDevice.getSurfaceFormatsKHR(surface));
     swapChainExtent = chooseSwapExtent(surfaceCapabilities, window);
-    auto minImageCount = std::max(3u, surfaceCapabilities.minImageCount);
+    minImageCount = std::max(3u, surfaceCapabilities.minImageCount);
     minImageCount = ( surfaceCapabilities.maxImageCount > 0 && minImageCount > surfaceCapabilities.maxImageCount ) ? surfaceCapabilities.maxImageCount : minImageCount;
 
     vk::SwapchainCreateInfoKHR swapChainCreateInfo;

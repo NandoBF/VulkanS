@@ -8,6 +8,7 @@
 #include "modules/Scene.h"
 #include "core/Resources.h"
 #include "dev/DebugOverlay.h"
+#include "modules/RenderTypes.h"
 #include <vulkan/vulkan_raii.hpp>
 #include <glm/glm.hpp>
 #include <glm/gtc/matrix_transform.hpp>
@@ -49,6 +50,7 @@ private:
     vk::raii::DescriptorSet whiteTextureDescriptorSet = nullptr;
     Entity* entity;
     Scene* scene;
+    DebugOverlay* debugOverlay = nullptr;
 
     void CreateDescriptorPool();
 
@@ -58,7 +60,7 @@ private:
     void CreateCommandBuffers();
     void CreateSyncObjects();
 
-    void RecordCommandBuffer(std::vector<RenderObject> renderables);
+    void RecordCommandBuffer(std::vector<RenderObject> renderables, RenderStats& renderStats);
     void UpdateUniformBuffer(uint32_t currentImage);
 
     void CreateFallbackTexture();
@@ -67,5 +69,5 @@ public:
 
     Renderer(VulkanContext* vkC, Swapchain* sc, Pipeline* pipeline);
 
-    void Draw(GLFWwindow* window);
+    void Draw(GLFWwindow* window, RenderStats& renderStats);
 };
