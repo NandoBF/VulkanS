@@ -1,4 +1,5 @@
 #include "core/Swapchain.h"
+#include "GLFW/glfw3.h"
 #include <iostream>
 #include <vulkan/vulkan_enums.hpp>
 #include <vulkan/vulkan_handles.hpp>
@@ -98,6 +99,36 @@ vk::Format Swapchain::FindDepthFormat(){
         vk::FormatFeatureFlagBits::eDepthStencilAttachment
     );
 }
+
+
+void Swapchain::Recreate(GLFWwindow* window){
+    int width = 0; int height = 0;
+    glfwGetFramebufferSize(window, &width, &height);
+
+    while(width == 0 || height == 0){
+        glfwGetFramebufferSize(window, &width, &height);
+        glfwWaitEvents();
+    }
+
+    vkContext->device.waitIdle();
+
+    Cleanup();
+
+    CreateSwapChain(window);
+    CreateImageViews();
+    CreateDepthResources();
+}
+
+void Swapchain::Cleanup(){
+    depthImageView.clear();
+    depthImage.clear();
+    depthImageMemory.clear();
+
+    swapChainImageViews.clear();
+
+    swapChain.clear();
+}
+
 
 
 // Helper functions

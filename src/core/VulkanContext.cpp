@@ -481,7 +481,7 @@ void VulkanContext::generateMipmaps(vk::raii::Image& image, vk::Format imageForm
         vk::ImageLayout::eTransferSrcOptimal,   // new layout
         vk::QueueFamilyIgnored,
         vk::QueueFamilyIgnored,
-        image
+        *image
     );
 
     barrier.subresourceRange.aspectMask = vk::ImageAspectFlagBits::eColor;
@@ -516,7 +516,7 @@ void VulkanContext::generateMipmaps(vk::raii::Image& image, vk::Format imageForm
         commandBuffer->blitImage(image, vk::ImageLayout::eTransferSrcOptimal, image, vk::ImageLayout::eTransferDstOptimal, {blit}, vk::Filter::eLinear); // NOTE: Needs to be submitted to a queue with graphics capabilities
 
         barrier.oldLayout = vk::ImageLayout::eTransferSrcOptimal;
-        barrier.newLayout = vk::ImageLayout::eTransferDstOptimal;
+        barrier.newLayout = vk::ImageLayout::eShaderReadOnlyOptimal;
         barrier.srcAccessMask = vk::AccessFlagBits::eTransferRead;
         barrier.dstAccessMask = vk::AccessFlagBits::eShaderRead;
 

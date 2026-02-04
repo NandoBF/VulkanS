@@ -1,3 +1,4 @@
+#include <iostream>
 #include <memory>
 #include <unordered_map>
 #include <utility>
@@ -58,7 +59,7 @@ void TransformComponent::SetScale(const glm::vec3& s) {
 
 glm::mat4 TransformComponent::GetTransformMatrix() {
     if(transformDirty){
-
+        std::cout << "Dirty matrix! Recalculating" << '\n'; 
         glm::mat4 translationM  = glm::translate(glm::mat4(1.0f), position);
         glm::mat4 rotationM     = glm::mat4_cast(rotation);
         glm::mat4 scaleM        = glm::scale(glm::mat4(1.0f), scale);

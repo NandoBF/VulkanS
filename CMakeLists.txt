@@ -56,6 +56,47 @@ FetchContent_Declare(
 )
 FetchContent_MakeAvailable(glfw)
 
+#
+# # imgui
+# FetchContent_Declare(
+#     imgui
+#     GIT_REPOSITORY https://github.com/ocornut/imgui
+#     GIT_TAG        docking
+# )
+#
+# FetchContent_GetProperties(imgui)
+# if(NOT imgui_POPULATED)
+#     FetchContent_Populate(imgui)
+# endif()
+#
+#
+# add_library(imgui STATIC
+#     "${imgui_SOURCE_DIR}/imgui.cpp"
+#     "${imgui_SOURCE_DIR}/imgui_demo.cpp"
+#     "${imgui_SOURCE_DIR}/imgui_draw.cpp"
+#     "${imgui_SOURCE_DIR}/imgui_tables.cpp"
+#     "${imgui_SOURCE_DIR}/imgui_widgets.cpp"
+#     "${imgui_SOURCE_DIR}/backends/imgui_impl_glfw.cpp"
+#     "${imgui_SOURCE_DIR}/backends/imgui_impl_vulkan.cpp"
+# )
+#
+# target_include_directories(imgui PUBLIC
+#     "${imgui_SOURCE_DIR}"
+#     "${imgui_SOURCE_DIR}/backends"
+# )
+#
+# # Wayland fix?
+# target_compile_definitions(imgui PUBLIC 
+#     GLFW_EXPOSE_NATIVE_WAYLAND
+# )
+#
+# target_link_libraries(imgui PUBLIC
+#     Vulkan::Vulkan
+#     glfw
+# )
+#
+
+
 FetchContent_Declare(
     slang_binary
     URL https://github.com/shader-slang/slang/releases/download/v2026.1/slang-2026.1-linux-x86_64.tar.gz
@@ -116,7 +157,9 @@ endfunction()
 target_include_directories(VulkanEngine PUBLIC 
     ${CMAKE_CURRENT_SOURCE_DIR}/include
     ${CMAKE_CURRENT_SOURCE_DIR}/include/core
+    ${CMAKE_CURRENT_SOURCE_DIR}/include/dev
     ${CMAKE_CURRENT_SOURCE_DIR}/src/modules
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/dev
     ${CMAKE_CURRENT_SOURCE_DIR}/src
     "${stb_SOURCE_DIR}"
 
@@ -130,6 +173,7 @@ target_link_libraries(VulkanEngine PUBLIC
     tinyobjloader
     KTX::ktx
     Slang::slang
+    #imgui
 )
 
 add_executable(VulkanS 

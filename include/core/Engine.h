@@ -1,4 +1,5 @@
 #pragma once
+#include <chrono>
 #define GLFW_INCLUDE_VULKAN
 #define STB_IMAGE_IMPLEMENTATION
 #define GLM_FORCE_DEPTH_ZERO_TO_ONE
@@ -13,6 +14,7 @@
 
 class Engine {
 private:
+    const int targetFrameRate = 60;
 
     std::unique_ptr<VulkanContext> vkContext; 
     std::unique_ptr<Swapchain> swapchain;
@@ -25,12 +27,40 @@ private:
     GLFWwindow* window; // TODO: you know what
     void InitWindow();
 
+    std::chrono::high_resolution_clock::time_point frameStartTime;
+    const std::chrono::microseconds targetFrameTime = std::chrono::microseconds(1000000 / targetFrameRate);
+
+    // 
+    std::vector<std::unique_ptr<Scene>> scenes;
+
 public:
     bool frameBufferResized;
+
+    bool isRunning() const;
+
+    float BeginFrame();
+    void EndFrame();
     void Init();
     void Render();
 
 
     // NOTE: DO NOT FREE THIS POINTER YOU FUCKING IDIOT
+    /**
+     * @brief Returns a pointer to the Engine's resource manager
+     *
+     * @pointer_lifetime The ruturned pointer's lifetime is managed by the engine and should not be freed.
+     *
+     * @return ResourceManager*
+     */
     ResourceManager* GetResourceManager(){ return resourceManager.get(); }
+
+
+    /**
+     * @brief Creates a new scene in the engine and returns a pointer to it
+     *
+     * @pointer_lifetime The pointer is managed by the engine. Do not free it outside
+     * @return Pointer to new scene 
+     */
+    Scene* CreateScene();
+    Scene* GetScene();
 };

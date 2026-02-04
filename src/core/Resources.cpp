@@ -3,17 +3,14 @@
 #include <cmath>
 #include <cstdint>
 #include <cstring>
-#include <memory>
 #include <unordered_map>
 #include <iostream>
-#include <typeindex>
 #include <string>
 #include <vulkan/vulkan.hpp>
 #include <vulkan/vulkan_enums.hpp>
 #include "glm/ext/matrix_transform.hpp"
 #include "glm/fwd.hpp"
 #include "glm/geometric.hpp"
-#include "glm/matrix.hpp"
 #include "tiny_gltf.h"
 #include "stb_image.h"
 
@@ -64,92 +61,7 @@ void Resource::Unload(){
 
 // ResourceManager class 
 
-template<typename T>
-ResourceHandle<T> ResourceManager::Load(const std::string& resourceID) {
-    static_assert(std::is_base_of<Resource, T>::value, "T must derive from Resource");
-
-    std::type_index typeIdx = std::type_index(typeid(T)); // get typekey
-
-    // Check cache
-    auto& typeResources = resources[std::type_index(typeid(T))];
-    auto it = typeResources.find(resourceID);
-
-    if(it != typeResources.end()){
-        // resource is in cache
-        refCounts[typeIdx][resourceID].refCount++;
-        return ResourceHandle<T>(resourceID, this);
-    }
-
-    // Create new resource instance and attempt loading
-    auto resource = std::make_shared<T>(resourceID);
-    if(!resource->Load()) {
-        // failed, return invalid handle
-        return ResourceHandle<T>();
-    }
-
-    // Cache resource and initialize reference tracking
-    typeResources[resourceID] = resource;
-    ResourceData& data = refCounts[typeIdx][resourceID];
-    data.resource = resource;
-    data.refCount = 1;
-
-    return ResourceHandle<T>(resourceID, this);
-}    
-
-
-template<typename T>
-T* ResourceManager::GetResource(const std::string& resourceID){
-    auto& typeResources = resources[std::type_index(typeid(T))];
-    auto it = typeResources.find(resourceID);
-
-    if(it != typeResources.end()) {
-        return static_cast<T*>(it->second.get());
-    }
-
-    return nullptr;
-}
-
-
-
-template<typename T>
-bool ResourceManager::HasResource(const std::string& resourceID){
-    auto resourceIt = resources.find(std::type_index(typeid(T)));
-    return resourceIt != resources.end();
-}
-
-
-template<typename T>
-void ResourceManager::Release(const std::string& resourceID) {
-    std::type_index typeIdx = std::type_index(typeid(T));
-
-    // Check if exist counts for this type
-    if(refCounts.find(typeIdx) == refCounts.end()) return;
-
-    auto& innerMap = refCounts[typeIdx];
-    auto it = innerMap.find(resourceID);
-    if (it != innerMap.end()) {
-        it->second.refCount--;
-
-        
-        if (it->second.refCount <= 0) {
-            // Resource is unreferenced
-            for(auto& [type, typeResources] : resources){
-                auto resourceIt = typeResources.find(resourceID);
-                if (resourceIt != typeResources.end()) {
-                    resourceIt->second->Unload();
-                    typeResources.erase(resourceIt);
-                    break;
-                }
-            }
-        }
-        innerMap.erase(it);
-
-        resources[typeIdx].erase(resourceID);
-    }
-}
-
-
-    // Function for major changes or system shutdowns
+// Function for major changes or system shutdowns
 void ResourceManager::UnloadAll() {
     for(auto& [type, typeResources] : resources) {
         for (auto& [id, resource] : typeResources) {
@@ -164,21 +76,6 @@ void ResourceManager::UnloadAll() {
 
 // ResourceHandle class
 
-template<typename T>
-T* ResourceHandle<T>::Get() const {
-    if (!resourceManager) return nullptr;
-    return resourceManager->GetResource<T>(resourceID);
-}
-
-template<typename T>
-bool ResourceHandle<T>::IsValid() const {
-    return resourceManager && resourceManager->HasResource<T>(resourceID);
-}
-
-template<typename T>
-const std::string& ResourceHandle<T>::GetID() const {
-    return resourceID;
-}
 
 // ///////////////////////////////////////////////////////
 
@@ -276,7 +173,7 @@ bool Texture::LoadFromBuffer(void* buffer, int width, int height, int channels){
 
 bool Texture::CreateImageFromStagingBuffer(vk::Format format, vk::raii::Buffer& stagingBuffer){
 
-    vkContext->createImage(vk::Extent2D((uint32_t)width, (uint32_t)height), format, vk::ImageUsageFlagBits::eTransferDst | vk::ImageUsageFlagBits::eSampled, image, memory, mipLevels);
+    vkContext->createImage(vk::Extent2D((uint32_t)width, (uint32_t)height), format, vk::ImageUsageFlagBits::eTransferDst | vk::ImageUsageFlagBits::eSampled | vk::ImageUsageFlagBits::eTransferSrc, image, memory, mipLevels);
 
     auto commandBuffer = vkContext->beginSingleTimeCommands();
     vkContext->transition_image_layout(*image, vk::ImageLayout::eUndefined, vk::ImageLayout::eTransferDstOptimal, {}, vk::AccessFlagBits2::eTransferWrite, vk::PipelineStageFlagBits2::eTopOfPipe, vk::PipelineStageFlagBits2::eTransfer, vk::ImageAspectFlagBits::eColor, commandBuffer, mipLevels);
@@ -288,9 +185,11 @@ bool Texture::CreateImageFromStagingBuffer(vk::Format format, vk::raii::Buffer& 
     vkContext->generateMipmaps(image, format, width, height, mipLevels);
 
 
-    auto commandBuffer2 = vkContext->beginSingleTimeCommands();
-    vkContext->transition_image_layout(*image, vk::ImageLayout::eTransferDstOptimal, vk::ImageLayout::eShaderReadOnlyOptimal, vk::AccessFlagBits2::eTransferWrite, vk::AccessFlagBits2::eShaderRead, vk::PipelineStageFlagBits2::eTransfer, vk::PipelineStageFlagBits2::eFragmentShader, vk::ImageAspectFlagBits::eColor, commandBuffer2, mipLevels);
-    vkContext->endSingleTimeCommands(commandBuffer2);
+    // NOTE: Transition unnecessary since generateMipmaps transitions the image to eShader. Transition again when mipmaps are generated outside runtime
+
+    // auto commandBuffer2 = vkContext->beginSingleTimeCommands();
+    // vkContext->transition_image_layout(*image, vk::ImageLayout::eTransferDstOptimal, vk::ImageLayout::eShaderReadOnlyOptimal, vk::AccessFlagBits2::eTransferWrite, vk::AccessFlagBits2::eShaderRead, vk::PipelineStageFlagBits2::eTransfer, vk::PipelineStageFlagBits2::eFragmentShader, vk::ImageAspectFlagBits::eColor, commandBuffer2, mipLevels);
+    // vkContext->endSingleTimeCommands(commandBuffer2);
 
 
     vkContext->createImageView(*image, format, imageView, vk::ImageAspectFlagBits::eColor, mipLevels);
@@ -307,7 +206,7 @@ bool Texture::CreateImageFromStagingBuffer(vk::Format format, vk::raii::Buffer& 
 
     samplerInfo.mipLodBias = 0.0f;
     samplerInfo.minLod = 0.0f;
-    samplerInfo.maxLod = vk::LodClampNone;
+    samplerInfo.maxLod = static_cast<float>(mipLevels);
     samplerInfo.anisotropyEnable = VK_FALSE;
     samplerInfo.maxAnisotropy = 1.0f;
 

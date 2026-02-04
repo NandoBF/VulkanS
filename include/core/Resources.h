@@ -1,12 +1,14 @@
 #pragma once
 #include "core/VulkanContext.h"
 #include "core/Pipeline.h"
+#include <utility>
 #include <vulkan/vulkan_core.h>
 #define GLM_FORCE_DEPTH_ZERO_TO_ONE
 #include <glm/glm.hpp>
 #include <glm/gtc/type_ptr.hpp>
 #include <unordered_map>
 #include <typeindex>
+#include <memory>
 
 #include "glm/fwd.hpp"
 
@@ -93,9 +95,10 @@ private:
 
     VulkanContext* vkContext;
 public:
+    ResourceManager(VulkanContext* vkC) : vkContext(vkC){}
     
-    template<typename T>
-    ResourceHandle<T> Load(const std::string& resourceID);
+    template<typename T, typename... Args>
+    ResourceHandle<T> Load(const std::string& resourceID, Args&&... args);
 
     template<typename T>
     T* GetResource(const std::string& resourceID);
@@ -244,3 +247,117 @@ public:
 };
 
 
+// Templates
+
+// ResourceHandle
+template<typename T>
+T* ResourceHandle<T>::Get() const {
+    if (!resourceManager) return nullptr;
+    return resourceManager->GetResource<T>(resourceID);
+}
+
+template<typename T>
+bool ResourceHandle<T>::IsValid() const {
+    return resourceManager && resourceManager->HasResource<T>(resourceID);
+}
+
+template<typename T>
+const std::string& ResourceHandle<T>::GetID() const {
+    return resourceID;
+}
+
+// //////////////////////
+
+
+// ResourceManager
+template<typename T, typename... Args>
+ResourceHandle<T> ResourceManager::Load(const std::string& resourceID, Args&&... args) {
+    static_assert(std::is_base_of<Resource, T>::value, "T must derive from Resource");
+
+    std::type_index typeIdx = std::type_index(typeid(T)); // get typekey
+
+    // Check cache
+    auto& typeResources = resources[std::type_index(typeid(T))];
+    auto it = typeResources.find(resourceID);
+
+    if(it != typeResources.end()){
+        // resource is in cache
+        refCounts[typeIdx][resourceID].refCount++;
+        return ResourceHandle<T>(resourceID, this);
+    }
+
+    // Create new resource instance and attempt loading
+    std::shared_ptr<T> resource;
+    if constexpr (std::is_constructible_v<T, std::string, VulkanContext*, Args...>){
+        resource = std::make_shared<T>(resourceID, vkContext, std::forward<Args>(args)...);
+    } else {
+        resource = std::make_shared<T>(resourceID, std::forward<Args>(args)...);
+    }
+
+    if(!resource->Load()) {
+        // failed, return invalid handle
+        return ResourceHandle<T>();
+    }
+
+    // Cache resource and initialize reference tracking
+    typeResources[resourceID] = resource;
+    ResourceData& data = refCounts[typeIdx][resourceID];
+    data.resource = resource;
+    data.refCount = 1;
+
+    return ResourceHandle<T>(resourceID, this);
+}    
+
+
+template<typename T>
+T* ResourceManager::GetResource(const std::string& resourceID){
+    auto& typeResources = resources[std::type_index(typeid(T))];
+    auto it = typeResources.find(resourceID);
+
+    if(it != typeResources.end()) {
+        return static_cast<T*>(it->second.get());
+    }
+
+    return nullptr;
+}
+
+
+
+template<typename T>
+bool ResourceManager::HasResource(const std::string& resourceID){
+    auto resourceIt = resources.find(std::type_index(typeid(T)));
+    return resourceIt != resources.end();
+}
+
+
+template<typename T>
+void ResourceManager::Release(const std::string& resourceID) {
+    std::type_index typeIdx = std::type_index(typeid(T));
+
+    // Check if exist counts for this type
+    if(refCounts.find(typeIdx) == refCounts.end()) return;
+
+    auto& innerMap = refCounts[typeIdx];
+    auto it = innerMap.find(resourceID);
+    if (it != innerMap.end()) {
+        it->second.refCount--;
+
+        
+        if (it->second.refCount <= 0) {
+            // Resource is unreferenced
+            for(auto& [type, typeResources] : resources){
+                auto resourceIt = typeResources.find(resourceID);
+                if (resourceIt != typeResources.end()) {
+                    resourceIt->second->Unload();
+                    typeResources.erase(resourceIt);
+                    break;
+                }
+            }
+        }
+        innerMap.erase(it);
+
+        resources[typeIdx].erase(resourceID);
+    }
+}
+
+// //////////////////////

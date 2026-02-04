@@ -23,10 +23,36 @@ void Engine::Init(){
     pipeline = std::make_unique<Pipeline>(vkContext.get(), swapchain.get());
     renderer = std::make_unique<Renderer>(vkContext.get(), swapchain.get(), pipeline.get());
 
-    resourceManager = std::make_unique<ResourceManager>();
+    resourceManager = std::make_unique<ResourceManager>(vkContext.get());
     std::cout << "Finished Init!" << std::endl;
-
     Render();
+}
+
+
+bool Engine::isRunning() const {
+    return !glfwWindowShouldClose(window);
+}
+
+
+
+float Engine::BeginFrame(){
+    frameStartTime = std::chrono::high_resolution_clock::now();
+
+    glfwPollEvents();
+
+    return 1.0f/60.0f; // TODO: Calculate real delta time later
+}
+
+void Engine::EndFrame(){
+
+    renderer->Draw(window);
+
+    auto endTime = std::chrono::high_resolution_clock::now();
+    auto frameTime = std::chrono::duration_cast<std::chrono::microseconds>(endTime - frameStartTime);
+    if (frameTime < targetFrameTime) {
+        std::this_thread::sleep_for(targetFrameTime - frameTime);
+    
+    }
 }
 
 
@@ -65,9 +91,21 @@ void Engine::InitWindow(){
     glfwSetFramebufferSizeCallback(window, framebufferResizeCallback);
 }
 
+Scene* Engine::CreateScene(){
+    scenes.emplace_back(std::make_unique<Scene>());
+
+    return scenes.back().get();
+}
+
+
+// TODO: Implement
+Scene* Engine::GetScene(){
+    return nullptr;
+}
 
 
 
+// Helper Functions
 static void framebufferResizeCallback(GLFWwindow* window, int width, int height){
     auto app = reinterpret_cast<Engine*>(glfwGetWindowUserPointer(window));
     app->frameBufferResized = true;

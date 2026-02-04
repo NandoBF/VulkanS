@@ -1,5 +1,6 @@
 #include "Renderer.h"
 #include "Components.h"
+#include "DebugOverlay.h"
 #include "Swapchain.h"
 #include "VulkanContext.h"
 #include "glm/ext/quaternion_trigonometric.hpp"
@@ -26,6 +27,7 @@ Renderer::Renderer(VulkanContext* vkC, Swapchain* sc, Pipeline* pipeline)
 
     // this->testMesh = new Mesh("gtr.glb", vkContext); 
     // testMesh->Load();
+
     scene = new Scene();
     entity = new Entity("car");
     entity->AddComponent<MeshComponent>("gtr.glb", vkContext);
@@ -50,6 +52,9 @@ Renderer::Renderer(VulkanContext* vkC, Swapchain* sc, Pipeline* pipeline)
 
 
 void Renderer::Draw(GLFWwindow* window){
+    // if(!debugOver){
+    //     debugOver = new DebugOverlay(vkContext, window, swapchain->swapChainImageFormat);
+    // }
 
     auto fenceResult = vkContext->device.waitForFences(*inFlightFences[currentFrame], vk::True, UINT64_MAX);
     if (fenceResult != vk::Result::eSuccess) {
@@ -78,6 +83,9 @@ void Renderer::Draw(GLFWwindow* window){
 
     std::vector<RenderObject> renderQueue;
     scene->GetRenderableObjects(renderQueue);
+
+    //debugOver->NewFrame();
+    //debugOver->DrawFPSCounter(0, 1);
 
     UpdateUniformBuffer(currentFrame);
 
@@ -359,6 +367,8 @@ void Renderer::RecordCommandBuffer(std::vector<RenderObject> renderables){
 
         commandBuffer.drawIndexed(r.indexCount, 1, r.firstIndex, 0, 0);
     }
+
+    //debugOver->Render(commandBuffer);
 
 
     // testMesh->Bind(commandBuffer);
