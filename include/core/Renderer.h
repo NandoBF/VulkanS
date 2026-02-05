@@ -75,6 +75,7 @@ private:
     vk::DescriptorSet GetDescriptorSetForTexture(Texture* texture);
 
 public:
+    bool frameBufferResized = false;
 
     Renderer(VulkanContext* vkC, Swapchain* sc, Pipeline* pipeline);
 

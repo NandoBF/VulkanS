@@ -422,7 +422,6 @@ bool Mesh::DoLoad() {
         if(textureIdx >= 0 && textureIdx < model.images.size()){
             tinygltf::Image& gltfImage = model.images[textureIdx];
 
-            std::cout << "I just know it crashes here " << std::endl;
             textures[i] = new Texture(texID, vkContext);
 
             textures[i]->LoadFromBuffer(gltfImage.image.data(),

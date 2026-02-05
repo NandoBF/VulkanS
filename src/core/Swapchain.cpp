@@ -1,6 +1,7 @@
 #include "core/Swapchain.h"
 #include "GLFW/glfw3.h"
 #include <iostream>
+#include <limits>
 #include <vulkan/vulkan_enums.hpp>
 #include <vulkan/vulkan_handles.hpp>
 #include <vulkan/vulkan_raii.hpp>
@@ -31,11 +32,22 @@ void Swapchain::CreateSwapChain(GLFWwindow* window){
     vk::raii::PhysicalDevice physicalDevice = vkContext->physicalDevice;
     vk::SurfaceKHR surface = vkContext->surface;
 
+    int width, height;
+    glfwGetFramebufferSize(window, &width, &height);
+
     auto surfaceCapabilities = physicalDevice.getSurfaceCapabilitiesKHR(surface);
     swapChainImageFormat = chooseSwapSurfaceFormat(physicalDevice.getSurfaceFormatsKHR(surface));
     swapChainExtent = chooseSwapExtent(surfaceCapabilities, window);
     minImageCount = std::max(3u, surfaceCapabilities.minImageCount);
     minImageCount = ( surfaceCapabilities.maxImageCount > 0 && minImageCount > surfaceCapabilities.maxImageCount ) ? surfaceCapabilities.maxImageCount : minImageCount;
+
+    if(surfaceCapabilities.currentExtent.width != std::numeric_limits<uint32_t>::max()){
+        swapChainExtent = surfaceCapabilities.currentExtent;
+    } else {
+        vk::Extent2D actualExtent = {static_cast<uint32_t>(width), static_cast<uint32_t>(height)};
+        swapChainExtent = actualExtent;
+    }
+
 
     vk::SwapchainCreateInfoKHR swapChainCreateInfo;
     swapChainCreateInfo.setFlags(vk::SwapchainCreateFlagsKHR())
@@ -49,7 +61,7 @@ void Swapchain::CreateSwapChain(GLFWwindow* window){
         .setClipped(true).setOldSwapchain(nullptr);
     this->swapChain = vk::raii::SwapchainKHR(vkContext->device, swapChainCreateInfo);
     this->swapChainImages = swapChain.getImages();
-    std::cout << "Swap chain created " << swapChainImages.size() << std::endl;
+    //std::cout << "Swap chain created " << swapChainImages.size() << std::endl;
 }
 
 
@@ -109,7 +121,6 @@ void Swapchain::Recreate(GLFWwindow* window){
         glfwGetFramebufferSize(window, &width, &height);
         glfwWaitEvents();
     }
-
     vkContext->device.waitIdle();
 
     Cleanup();

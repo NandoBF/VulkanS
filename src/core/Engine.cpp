@@ -52,6 +52,12 @@ float Engine::BeginFrame(){
 }
 
 void Engine::EndFrame(){
+    if(frameBufferResized){
+        renderer->frameBufferResized = true;
+        frameBufferResized = false;
+    }
+
+
     renderer->Draw(window, renderStats, scenes);
 
 
@@ -75,7 +81,7 @@ void Engine::InitWindow(){
 
 
     glfwWindowHint(GLFW_CLIENT_API, GLFW_NO_API);
-    glfwWindowHint(GLFW_RESIZABLE, GLFW_FALSE);
+    glfwWindowHint(GLFW_RESIZABLE, GLFW_TRUE);
     glfwWindowHint(GLFW_DECORATED, GLFW_TRUE);
 
     window = glfwCreateWindow(WIDTH, HEIGHT, "Vulkan", nullptr, nullptr);

@@ -38,6 +38,18 @@ void Renderer::Draw(GLFWwindow* window, RenderStats& renderStats, const ScenesVe
          debugOverlay = new DebugOverlay(vkContext, window, swapchain);
     }
 
+    
+    // Handle resizing
+    if(frameBufferResized){
+        frameBufferResized = false;
+        swapchain->Recreate(window);
+
+        UpdateUniformBuffer(currentFrame);
+        return;
+    }
+
+
+
     auto fenceResult = vkContext->device.waitForFences(*inFlightFences[currentFrame], vk::True, UINT64_MAX);
     if (fenceResult != vk::Result::eSuccess) {
         throw std::runtime_error("failed to wait for fence");
@@ -115,12 +127,16 @@ void Renderer::UpdateUniformBuffer(uint32_t currentImage){
     auto currentTime = std::chrono::high_resolution_clock::now();
     float time = std::chrono::duration<float, std::chrono::seconds::period>(currentTime - startTime).count();
 
+    //calculate here to prevent divide by zero
+    float width = (float)swapchain->swapChainExtent.width;
+    float height = (float)swapchain->swapChainExtent.height;
+    float aspectRatio = (height > 0) ? width / height : 1.0f;
+
+
     UniformBufferObject ubo;
-    // ubo.model = rotate(glm::mat4(1.0), glm::radians(90.0f), glm::vec3(1.0f, 0.0f, 0.0f));
-    // ubo.model = rotate(ubo.model, time * glm::radians(90.0f), glm::vec3(0.0f, 1.0f, 0.0f));
     ubo.view = lookAt(glm::vec3(5.0f, 5.0f, 5.0f), glm::vec3(0., 0., 0.), glm::vec3(0., 0., 1.));
     ubo.proj = glm::perspective(glm::radians(45.0f),
-                                static_cast<float>(swapchain->swapChainExtent.width) / static_cast<float>(swapchain->swapChainExtent.height),
+                                aspectRatio,
                                 0.1f, // near plane
                                 1000.0f // far plane
                                 );
