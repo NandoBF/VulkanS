@@ -1,4 +1,5 @@
 #include "Engine.h"
+#include "Camera.h"
 #include "Components.h"
 #include "GLFW/glfw3.h"
 #include "core/Resources.h"
@@ -19,11 +20,17 @@ void Engine::Init(){
     vkContext = std::make_unique<VulkanContext>();
     vkContext->Init(window);
 
+    camera = std::make_unique<Camera>(glm::vec3(0.0f, 0.0f, 3.0f));
+    glfwSetInputMode(window, GLFW_CURSOR, GLFW_CURSOR_DISABLED);
+    glfwSetCursorPosCallback(window, mouse_callback);
+
     swapchain = std::make_unique<Swapchain>(vkContext.get(), window);
     pipeline = std::make_unique<Pipeline>(vkContext.get(), swapchain.get());
     renderer = std::make_unique<Renderer>(vkContext.get(), swapchain.get(), pipeline.get());
 
     resourceManager = std::make_unique<ResourceManager>(vkContext.get());
+
+
     std::cout << "Finished Init!" << std::endl;
 }
 
@@ -48,6 +55,8 @@ float Engine::BeginFrame(){
 
     glfwPollEvents();
 
+    ProcessInput(dt);
+
     return dt; 
 }
 
@@ -58,7 +67,7 @@ void Engine::EndFrame(){
     }
 
 
-    renderer->Draw(window, renderStats, scenes);
+    renderer->Draw(window, renderStats, scenes, camera.get());
 
 
     auto endTime = std::chrono::high_resolution_clock::now();
@@ -73,6 +82,9 @@ void Engine::EndFrame(){
 // TODO: DO THIS
 void Engine::Cleanup(){
     vkContext->device.waitIdle();
+
+    //glfwDestroyWindow(window);
+    //glfwTerminate();
 }
 
 
@@ -103,8 +115,47 @@ Scene* Engine::GetScene(){
 
 
 
+
+void Engine::ProcessInput(float deltaTime){
+    if(glfwGetKey(window, GLFW_KEY_ESCAPE) == GLFW_PRESS)
+        glfwSetWindowShouldClose(window, true);
+
+    if(glfwGetKey(window, GLFW_KEY_W) == GLFW_PRESS)
+        camera->ProcessKeyboard(FORWARD, deltaTime);
+    if(glfwGetKey(window, GLFW_KEY_S) == GLFW_PRESS)
+        camera->ProcessKeyboard(BACKWARD, deltaTime);
+    if(glfwGetKey(window, GLFW_KEY_D) == GLFW_PRESS)
+        camera->ProcessKeyboard(RIGHT, deltaTime);
+    if(glfwGetKey(window, GLFW_KEY_A) == GLFW_PRESS)
+        camera->ProcessKeyboard(LEFT, deltaTime);
+}
+
+void Engine::mouse_callback(GLFWwindow* window, double xposIn, double yposIn){
+    Engine* app = reinterpret_cast<Engine*>(glfwGetWindowUserPointer(window));
+
+    float xpos = static_cast<float>(xposIn);
+    float ypos = static_cast<float>(yposIn);
+
+    if(app->firstMouse){
+        app->lastX = xpos;
+        app->lastY = ypos;
+        app->firstMouse = false;
+    }
+    float xoffset = xpos - app->lastX;
+    float yoffset = app->lastY - ypos;
+
+    app->lastX = xpos;
+    app->lastY = ypos;
+
+    app->camera->ProcessMouseMovement(xoffset, yoffset);
+}
+
+
+
 // Helper Functions
 static void framebufferResizeCallback(GLFWwindow* window, int width, int height){
     auto app = reinterpret_cast<Engine*>(glfwGetWindowUserPointer(window));
     app->frameBufferResized = true;
+
+    app->camera->SetAspectRatio((float)width, (float)height);
 }

@@ -1,13 +1,9 @@
 #include "Renderer.h"
-#include "Components.h"
 #include "DebugOverlay.h"
 #include "Swapchain.h"
 #include "VulkanContext.h"
-#include "glm/ext/quaternion_trigonometric.hpp"
 #include "glm/fwd.hpp"
-#include "glm/trigonometric.hpp"
 #include "core/Resources.h"
-#include "imgui_impl_vulkan.h"
 #include "modules/Scene.h"
 #include <iostream>
 #include <utility>
@@ -33,7 +29,7 @@ Renderer::Renderer(VulkanContext* vkC, Swapchain* sc, Pipeline* pipeline)
 }
 
 
-void Renderer::Draw(GLFWwindow* window, RenderStats& renderStats, const ScenesVector& scenes){
+void Renderer::Draw(GLFWwindow* window, RenderStats& renderStats, const ScenesVector& scenes, Camera* camera){
     if(!debugOverlay){
          debugOverlay = new DebugOverlay(vkContext, window, swapchain);
     }
@@ -44,7 +40,7 @@ void Renderer::Draw(GLFWwindow* window, RenderStats& renderStats, const ScenesVe
         frameBufferResized = false;
         swapchain->Recreate(window);
 
-        UpdateUniformBuffer(currentFrame);
+        UpdateUniformBuffer(currentFrame, camera);
         return;
     }
 
@@ -86,7 +82,7 @@ void Renderer::Draw(GLFWwindow* window, RenderStats& renderStats, const ScenesVe
 
     //debugOver->DrawFPSCounter(0, 1);
 
-    UpdateUniformBuffer(currentFrame);
+    UpdateUniformBuffer(currentFrame, camera);
 
     commandBuffers[currentFrame].reset();
 
@@ -122,7 +118,7 @@ void Renderer::Draw(GLFWwindow* window, RenderStats& renderStats, const ScenesVe
 
 
 
-void Renderer::UpdateUniformBuffer(uint32_t currentImage){
+void Renderer::UpdateUniformBuffer(uint32_t currentImage, Camera* camera){
     static auto startTime = std::chrono::high_resolution_clock::now();
     auto currentTime = std::chrono::high_resolution_clock::now();
     float time = std::chrono::duration<float, std::chrono::seconds::period>(currentTime - startTime).count();
@@ -134,14 +130,8 @@ void Renderer::UpdateUniformBuffer(uint32_t currentImage){
 
 
     UniformBufferObject ubo;
-    ubo.view = lookAt(glm::vec3(5.0f, 5.0f, 5.0f), glm::vec3(0., 0., 0.), glm::vec3(0., 0., 1.));
-    ubo.proj = glm::perspective(glm::radians(45.0f),
-                                aspectRatio,
-                                0.1f, // near plane
-                                1000.0f // far plane
-                                );
-
-    ubo.proj[1][1] *= -1;
+    ubo.view = camera->GetViewMatrix();
+    ubo.proj = camera->GetProjectionMatrix(); 
 
     memcpy(uniformBuffersMapped[currentImage], &ubo, sizeof(ubo));
 }

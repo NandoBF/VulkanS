@@ -1,4 +1,5 @@
 #pragma once
+#include <algorithm>
 #include <chrono>
 #define GLFW_INCLUDE_VULKAN
 #define STB_IMAGE_IMPLEMENTATION
@@ -7,7 +8,7 @@
 #include "VulkanContext.h"
 #include "Swapchain.h"
 #include "modules/RenderTypes.h"
-#include "vulkan/vulkan_raii.hpp"
+#include "core/Camera.h"
 #include <memory>
 #include <GLFW/glfw3.h>
 
@@ -36,8 +37,16 @@ private:
     // 
     ScenesVector scenes;
 
+    bool firstMouse = true;
+    float lastX = 400, lastY = 300;
+
+    void ProcessInput(float deltaTime);
+
+    static void mouse_callback(GLFWwindow* window, double xpos, double ypos); 
+
 public:
     bool frameBufferResized;
+    std::unique_ptr<Camera> camera;
 
     bool isRunning() const;
 

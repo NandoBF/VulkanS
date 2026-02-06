@@ -1,6 +1,4 @@
 #pragma once
-#include "Components.h"
-#include <vulkan/vulkan_handles.hpp>
 #define GLM_FORCE_DEPTH_ZERO_TO_ONE
 #define GLFW_INCLUDE_VULKAN
 #include "VulkanContext.h"
@@ -10,6 +8,7 @@
 #include "core/Resources.h"
 #include "dev/DebugOverlay.h"
 #include "modules/RenderTypes.h"
+#include "core/Camera.h"
 #include <vulkan/vulkan_raii.hpp>
 #include <glm/glm.hpp>
 #include <glm/gtc/matrix_transform.hpp>
@@ -62,7 +61,7 @@ private:
     void CreateSyncObjects();
 
     void RecordCommandBuffer(std::vector<RenderObject> renderables, RenderStats& renderStats);
-    void UpdateUniformBuffer(uint32_t currentImage);
+    void UpdateUniformBuffer(uint32_t currentImage, Camera* camera);
 
     void CreateFallbackTexture();
 
@@ -79,5 +78,5 @@ public:
 
     Renderer(VulkanContext* vkC, Swapchain* sc, Pipeline* pipeline);
 
-    void Draw(GLFWwindow* window, RenderStats& renderStats, const ScenesVector& scenes);
+    void Draw(GLFWwindow* window, RenderStats& renderStats, const ScenesVector& scenes, Camera* camera);
 };
