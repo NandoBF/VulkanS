@@ -22,7 +22,7 @@ void Pipeline::CreateDescriptorSetLayout(){
 }
 
 
-void Pipeline::CreateGraphicsPipeline(){
+void Pipeline::CreateGraphicsPipeline(bool debug){
     // std::vector<char> shaderCode;
     // vkUtils::readFile("./shaders/slang.spv", shaderCode);
     // vk::raii::ShaderModule shaderModule = CreateShaderModule(shaderCode);
@@ -54,7 +54,11 @@ void Pipeline::CreateGraphicsPipeline(){
         .setPVertexAttributeDescriptions(attributeDescriptions.data());
 
     vk::PipelineInputAssemblyStateCreateInfo inputAssembly; 
-    inputAssembly.setTopology(vk::PrimitiveTopology::eTriangleList);
+    if(debug)
+        inputAssembly.setTopology(vk::PrimitiveTopology::eLineList);
+    else 
+        inputAssembly.setTopology(vk::PrimitiveTopology::eTriangleList);
+
 
     vk::PipelineViewportStateCreateInfo viewportState;
     viewportState.setViewportCount(1).setScissorCount(1);
@@ -65,6 +69,8 @@ void Pipeline::CreateGraphicsPipeline(){
 
 
     vk::PipelineRasterizationStateCreateInfo rasterizer({}, vk::False, vk::False, vk::PolygonMode::eFill, vk::CullModeFlagBits::eBack, vk::FrontFace::eCounterClockwise, vk::False, 0.0f, 0.0f, 1.0f, 1.0f);
+    
+    if(debug) rasterizer.polygonMode = vk::PolygonMode::eLine;
     
     vk::PipelineMultisampleStateCreateInfo multisampling;
     multisampling.setRasterizationSamples(vk::SampleCountFlagBits::e1).setSampleShadingEnable(vk::False);

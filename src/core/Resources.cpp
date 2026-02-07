@@ -413,6 +413,23 @@ bool Mesh::DoLoad() {
         ProcessNode(model, nodeIdx, glm::mat4(1.0f), vertices, indices, subMeshes);
     }
 
+    // Calculate bounding box
+    glm::vec3 minPos = glm::vec3(0.0f);
+    glm::vec3 maxPos = glm::vec3(0.0f);
+    for(Vertex v : vertices){
+        if(v.pos.x > maxPos.x) maxPos.x = v.pos.x;
+        if(v.pos.y > maxPos.y) maxPos.y = v.pos.y;
+        if(v.pos.z > maxPos.z) maxPos.z = v.pos.z;
+
+        if(v.pos.x < minPos.x) minPos.x = v.pos.x;
+        if(v.pos.y < minPos.y) minPos.y = v.pos.y;
+        if(v.pos.z < minPos.z) minPos.z = v.pos.z;
+    }
+
+    std::cout << "Max x: " << maxPos.x << " Min x: " << minPos.x << std::endl;
+    std::cout << "Max y: " << maxPos.y << " Min y: " << minPos.y << std::endl;
+    std::cout << "Max z: " << maxPos.z << " Min z: " << minPos.z << std::endl;
+
     // check for textures
     int textureCount = model.textures.size();
     textures.resize(textureCount);
@@ -566,3 +583,36 @@ bool Shader::DoUnload(){return false;};
 
 
 // ////////////////////////////////////////////////////////
+
+
+
+// Helpers
+
+std::pair<std::vector<Vertex>, std::vector<uint32_t>> BoundingBox::CreateBoundingBox(glm::vec3 color){
+
+    std::vector<Vertex> vertices;
+    std::vector<uint32_t> indices;
+    
+    glm::vec3 normals = glm::vec3(0.0f, 1.0f, 0.0f); // Debug boxes so they shouldnt need normals
+
+    vertices = {
+        {{min.x, min.y, min.z}, color, normals, {0,0}}, // Bottom-Left-Front
+        {{max.x, min.y, min.z}, color, normals, {1,0}}, // Bottom-Right-Front
+        {{max.x, min.y, max.z}, color, normals, {1,1}}, // Botton-Right-Back
+        {{min.x, min.y, max.z}, color, normals, {0,1}}, // Bottom-Left-Back
+
+        {{min.x, max.y, min.z}, color, normals, {0,0}}, // Top-Left-Front
+        {{max.x, max.y, min.z}, color, normals, {1,0}}, // Top-Right-Front
+        {{max.x, max.y, max.z}, color, normals, {1,1}}, // Top-Right-Back
+        {{min.x, max.y, max.z}, color, normals, {0,1}}  // Top-Left-Back 
+    };
+
+    // Indices for wireframe. I dont think Ill ever need a solid bounding box
+    indices = {
+        0, 1, 1, 2, 2, 3, 3, 0, // Bottom loop
+        4, 5, 5, 6, 6, 7, 7, 4, // Top loop
+        0, 4, 1, 5, 2, 6, 3, 7  // Vertical sides
+    };
+
+    return {vertices, indices};
+}

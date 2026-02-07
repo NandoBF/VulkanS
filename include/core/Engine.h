@@ -21,6 +21,7 @@ private:
     std::unique_ptr<VulkanContext> vkContext; 
     std::unique_ptr<Swapchain> swapchain;
     std::unique_ptr<Pipeline> pipeline;
+    std::unique_ptr<Pipeline> debugPipeline;
     std::unique_ptr<Renderer> renderer;
 
     // TODO: Implement everything in this paragraph

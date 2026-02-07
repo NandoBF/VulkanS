@@ -26,6 +26,7 @@ void Engine::Init(){
 
     swapchain = std::make_unique<Swapchain>(vkContext.get(), window);
     pipeline = std::make_unique<Pipeline>(vkContext.get(), swapchain.get());
+    debugPipeline = std::make_unique<Pipeline>(vkContext.get(), swapchain.get(), true);
     renderer = std::make_unique<Renderer>(vkContext.get(), swapchain.get(), pipeline.get());
 
     resourceManager = std::make_unique<ResourceManager>(vkContext.get());

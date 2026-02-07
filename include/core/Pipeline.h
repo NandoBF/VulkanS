@@ -12,7 +12,7 @@ private:
     
 
     void CreateDescriptorSetLayout();
-    void CreateGraphicsPipeline();
+    void CreateGraphicsPipeline(bool debug = false);
 
     vk::raii::ShaderModule CreateShaderModule(std::vector<char> shaderCode);
 
@@ -22,9 +22,9 @@ public:
     vk::raii::PipelineLayout pipelineLayout             = nullptr;
     vk::raii::Pipeline graphicsPipeline                 = nullptr;
 
-    Pipeline(VulkanContext* vkC, Swapchain* sc) 
+    Pipeline(VulkanContext* vkC, Swapchain* sc, bool debug = false) 
     : vkContext(vkC), swapchain(sc){
         CreateDescriptorSetLayout();
-        CreateGraphicsPipeline();
+        CreateGraphicsPipeline(debug);
     } 
 };

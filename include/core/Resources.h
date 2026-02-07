@@ -152,6 +152,13 @@ struct SubMesh {
     int textureIndex;
 };
 
+struct BoundingBox {
+    glm::vec3 max = glm::vec3(0.0f);
+    glm::vec3 min = glm::vec3(0.0f);
+
+    std::pair<std::vector<Vertex>, std::vector<uint32_t>> CreateBoundingBox(glm::vec3 color = glm::vec3(0.0f, 1.0f, 0.0f));
+};
+
 class Mesh : public Resource {
 private:
     vk::raii::Buffer vB                     = nullptr; // Vertex buffer
