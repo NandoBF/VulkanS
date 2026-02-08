@@ -4,6 +4,7 @@
 #include "VulkanContext.h"
 #include "glm/fwd.hpp"
 #include "core/Resources.h"
+#include "imgui.h"
 #include "modules/Scene.h"
 #include <iostream>
 #include <utility>
@@ -17,8 +18,8 @@
 
 
 
-Renderer::Renderer(VulkanContext* vkC, Swapchain* sc, Pipeline* pipeline)
-: vkContext(vkC), swapchain(sc), pipeline(pipeline){
+Renderer::Renderer(VulkanContext* vkC, Swapchain* sc, Pipeline* pipeline, Pipeline* debugPipeline)
+: vkContext(vkC), swapchain(sc), pipeline(pipeline), debugPipeline(debugPipeline){
     CreateUniformBuffers();
     CreateDescriptorPool();
     CreateDescriptorSets(); 
@@ -79,6 +80,8 @@ void Renderer::Draw(GLFWwindow* window, RenderStats& renderStats, const ScenesVe
     std::vector<RenderObject> renderQueue;
     scenes[0]->GetRenderableObjects(renderQueue);
 
+    std::vector<RenderObject> renderQueueDebug;
+    scenes[0]->GetRenderableDebugObjects(renderQueueDebug);
 
     //debugOver->DrawFPSCounter(0, 1);
 
@@ -86,7 +89,7 @@ void Renderer::Draw(GLFWwindow* window, RenderStats& renderStats, const ScenesVe
 
     commandBuffers[currentFrame].reset();
 
-    RecordCommandBuffer(renderQueue, renderStats);
+    RecordCommandBuffer(renderQueue, renderQueueDebug, renderStats);
 
     vk::PipelineStageFlags waitDestinationStageMask(vk::PipelineStageFlagBits::eColorAttachmentOutput);
 
@@ -233,7 +236,7 @@ void Renderer::CreateSyncObjects(){
 
 
 
-void Renderer::RecordCommandBuffer(std::vector<RenderObject> renderables, RenderStats& renderStats){
+void Renderer::RecordCommandBuffer(std::vector<RenderObject> renderables, std::vector<RenderObject> renderablesDebug, RenderStats& renderStats){
 
     auto &commandBuffer = commandBuffers[currentFrame];
 
@@ -334,6 +337,29 @@ void Renderer::RecordCommandBuffer(std::vector<RenderObject> renderables, Render
             renderStats.vertexCount += mesh->GetVertexCount();
         }
         lastMesh = mesh;
+    }
+
+    // PASS 2: Debug Objects
+    if(!renderablesDebug.empty()){
+        commandBuffer.bindPipeline(vk::PipelineBindPoint::eGraphics, *debugPipeline->graphicsPipeline);
+
+        // Rebind descriptorSets
+        commandBuffer.bindDescriptorSets(vk::PipelineBindPoint::eGraphics, debugPipeline->pipelineLayout, 0, *descriptorSets[currentFrame], nullptr);
+
+        Mesh* lastMesh = nullptr;
+        for(const auto& r : renderablesDebug){
+
+            const uint8_t* dataPtr = reinterpret_cast<const uint8_t*>(&r.transform);
+            vk::ArrayProxy<const uint8_t> proxy(sizeof(glm::mat4), dataPtr); 
+            commandBuffer.pushConstants(*pipeline->pipelineLayout,vk::ShaderStageFlagBits::eVertex,0, proxy);
+
+            if(r.mesh != lastMesh){
+                r.mesh->Bind(commandBuffer);
+                lastMesh = r.mesh;
+            }
+
+            commandBuffer.drawIndexed(r.indexCount, 1, r.firstIndex, 0, 0);
+        }
     }
 
     if(debugOverlay){

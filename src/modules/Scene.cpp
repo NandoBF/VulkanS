@@ -36,3 +36,16 @@ void Scene::GetRenderableObjects(std::vector<RenderObject>& outObjects){
 
     }
 }
+
+void Scene::GetRenderableDebugObjects(std::vector<RenderObject>& outObjects){
+    
+    for(Mesh* m : debugEntities){
+        RenderObject obj;
+        obj.mesh = m;
+        obj.firstIndex = 0;
+        obj.indexCount = m->GetIndexCount();
+        obj.textureIndex = 0;
+        obj.transform = glm::mat4(1.0f);
+        outObjects.push_back(obj);
+    }
+}

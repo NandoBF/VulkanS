@@ -12,6 +12,7 @@
 
 #include "glm/fwd.hpp"
 
+class Mesh;
 
 struct Vertex {
     glm::vec3 pos;
@@ -21,6 +22,7 @@ struct Vertex {
 
     static vk::VertexInputBindingDescription getBindingDescription();
     static std::array<vk::VertexInputAttributeDescription, 4> getAttributeDescriptions();
+    static std::array<vk::VertexInputAttributeDescription, 2> getDebugAttributeDescriptions();
     bool operator==(const Vertex& other) const {
         return pos == other.pos && color == other.color && texCoord == other.texCoord;
     }
@@ -153,10 +155,11 @@ struct SubMesh {
 };
 
 struct BoundingBox {
-    glm::vec3 max = glm::vec3(0.0f);
-    glm::vec3 min = glm::vec3(0.0f);
+    std::vector<Vertex> vertices;
+    std::vector<uint32_t> indices;
+    Mesh* mesh;
 
-    std::pair<std::vector<Vertex>, std::vector<uint32_t>> CreateBoundingBox(glm::vec3 color = glm::vec3(0.0f, 1.0f, 0.0f));
+    static BoundingBox CreateBoundingBox(Mesh* mesh, glm::vec3 min, glm::vec3 max, glm::vec3 color = glm::vec3(1.0f, 1.0f, 1.0f));
 };
 
 class Mesh : public Resource {
@@ -175,14 +178,13 @@ private:
 
     std::vector<Texture*> textures; // NOTE: Its probably better to use unique_ptr
     std::vector<SubMesh> subMeshes;
+    BoundingBox boundingBox;
 
-    VulkanContext* vkContext;
 
 
-    void CreateVertexBuffer(std::vector<Vertex> vertices);
-    void CreateIndexBuffer(std::vector<uint32_t> indices);
 
 public:
+    VulkanContext* vkContext;
     explicit Mesh(const std::string& id, VulkanContext* vkC) 
     : Resource(id), vkContext(vkC) {}
 
@@ -200,6 +202,12 @@ public:
     const std::vector<Texture*> GetTextures(){return textures;}
     const std::vector<SubMesh> GetSubMeshes(){return subMeshes;}
     const uint32_t GetVertexCount(){ return vertexCount; }
+
+    const BoundingBox GetBoundingBox() { return boundingBox; }
+    Mesh* GetBoundingBoxMesh() { return boundingBox.mesh; }
+
+    void CreateVertexBuffer(std::vector<Vertex> vertices);
+    void CreateIndexBuffer(std::vector<uint32_t> indices);
 
 protected:
     bool DoLoad() override;

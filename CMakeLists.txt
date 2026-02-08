@@ -131,26 +131,36 @@ set(SLANGC_EXECUTABLE "${slang_binary_SOURCE_DIR}/bin/slangc")
 # shader compilation 
 function(add_slang_shader_target TARGET_NAME)
     cmake_parse_arguments(PARSED_ARGS "" "" "SOURCES" ${ARGN})
+    
+    list(GET PARSED_ARGS_SOURCES 0 SHADER_SOURCE)
+    get_filename_component(SHADER_NAME ${SHADER_SOURCE} NAME_WE)
+    
     set(SHADERS_OUT_DIR "${CMAKE_BINARY_DIR}/shaders")
+    
     add_custom_command(
         OUTPUT ${SHADERS_OUT_DIR}
         COMMAND ${CMAKE_COMMAND} -E make_directory ${SHADERS_OUT_DIR}
     )
+
+    # 3. Use SHADER_NAME to create a unique output file
+    set(SPV_OUTPUT "${SHADERS_OUT_DIR}/${SHADER_NAME}.spv")
+
     add_custom_command(
-        OUTPUT ${SHADERS_OUT_DIR}/slang.spv
+        OUTPUT ${SPV_OUTPUT}
         COMMAND ${SLANGC_EXECUTABLE} ${PARSED_ARGS_SOURCES}
                 -target spirv 
                 -profile spirv_1_4  
                 -emit-spirv-directly
                 -entry vertMain -stage vertex
                 -entry fragMain -stage fragment
-                -o ${SHADERS_OUT_DIR}/slang.spv
+                -o ${SPV_OUTPUT}
         WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
         DEPENDS ${SHADERS_OUT_DIR} ${PARSED_ARGS_SOURCES}
-        COMMENT "Compiling Slang Shaders: ${PARSED_ARGS_SOURCES}"
+        COMMENT "Compiling Slang Shader: ${SHADER_NAME} -> ${SHADER_NAME}.spv"
         VERBATIM
     )
-    add_custom_target(${TARGET_NAME} DEPENDS ${SHADERS_OUT_DIR}/slang.spv)
+
+    add_custom_target(${TARGET_NAME} DEPENDS ${SPV_OUTPUT})
 endfunction()
 
 
@@ -186,7 +196,13 @@ add_slang_shader_target(
     SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/shaders/shader.slang"
 )
 
+add_slang_shader_target(
+    DebugShaders
+    SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/shaders/debug.slang"
+)
+
 add_dependencies(VulkanS VulkanShaders)
+add_dependencies(VulkanS DebugShaders)
 
 target_link_libraries(VulkanS PRIVATE VulkanEngine)
 

@@ -27,6 +27,7 @@ private:
     VulkanContext* vkContext;
     Swapchain* swapchain;
     Pipeline* pipeline;
+    Pipeline* debugPipeline;
 
     std::vector<vk::raii::CommandBuffer> commandBuffers;
     std::vector<vk::raii::Semaphore> presentCompleteSemaphores;
@@ -60,7 +61,7 @@ private:
     void CreateCommandBuffers();
     void CreateSyncObjects();
 
-    void RecordCommandBuffer(std::vector<RenderObject> renderables, RenderStats& renderStats);
+    void RecordCommandBuffer(std::vector<RenderObject> renderables, std::vector<RenderObject> renderablesDebug, RenderStats& renderStats);
     void UpdateUniformBuffer(uint32_t currentImage, Camera* camera);
 
     void CreateFallbackTexture();
@@ -76,7 +77,7 @@ private:
 public:
     bool frameBufferResized = false;
 
-    Renderer(VulkanContext* vkC, Swapchain* sc, Pipeline* pipeline);
+    Renderer(VulkanContext* vkC, Swapchain* sc, Pipeline* pipeline, Pipeline* debugPipeline);
 
     void Draw(GLFWwindow* window, RenderStats& renderStats, const ScenesVector& scenes, Camera* camera);
 };

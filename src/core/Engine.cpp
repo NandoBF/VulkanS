@@ -11,7 +11,7 @@
 constexpr uint32_t WIDTH = 800;
 constexpr uint32_t HEIGHT = 800;
 
-// TODO: implement the resizing
+// TODO: Implement Debug features!!!! Separate pipeline, yadayada
 static void framebufferResizeCallback(GLFWwindow* window, int width, int height);
 
 void Engine::Init(){
@@ -27,7 +27,7 @@ void Engine::Init(){
     swapchain = std::make_unique<Swapchain>(vkContext.get(), window);
     pipeline = std::make_unique<Pipeline>(vkContext.get(), swapchain.get());
     debugPipeline = std::make_unique<Pipeline>(vkContext.get(), swapchain.get(), true);
-    renderer = std::make_unique<Renderer>(vkContext.get(), swapchain.get(), pipeline.get());
+    renderer = std::make_unique<Renderer>(vkContext.get(), swapchain.get(), pipeline.get(), debugPipeline.get());
 
     resourceManager = std::make_unique<ResourceManager>(vkContext.get());
 
@@ -129,6 +129,10 @@ void Engine::ProcessInput(float deltaTime){
         camera->ProcessKeyboard(RIGHT, deltaTime);
     if(glfwGetKey(window, GLFW_KEY_A) == GLFW_PRESS)
         camera->ProcessKeyboard(LEFT, deltaTime);
+    if(glfwGetKey(window, GLFW_KEY_SPACE) == GLFW_PRESS)
+        camera->ProcessKeyboard(UP, deltaTime);
+    if(glfwGetKey(window, GLFW_KEY_C) == GLFW_PRESS)
+        camera->ProcessKeyboard(DOWN, deltaTime);
 }
 
 void Engine::mouse_callback(GLFWwindow* window, double xposIn, double yposIn){

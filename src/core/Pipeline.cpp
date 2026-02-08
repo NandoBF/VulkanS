@@ -1,5 +1,4 @@
 #include "Pipeline.h"
-#include "VulkanUtils.h"
 #include "core/Resources.h"
 #include <vulkan/vulkan_enums.hpp>
 #include <vulkan/vulkan_handles.hpp>
@@ -15,6 +14,7 @@ void Pipeline::CreateDescriptorSetLayout(){
     vk::DescriptorSetLayoutCreateInfo globalInfo({}, 1, &uboBinding);
     descriptorSetLayout = vk::raii::DescriptorSetLayout(vkContext->device, globalInfo);
 
+    if(debug) return; // no need for textures if its a debug Pipeline
     
     vk::DescriptorSetLayoutBinding texBinding(0, vk::DescriptorType::eCombinedImageSampler, 1, vk::ShaderStageFlagBits::eFragment, nullptr);
     vk::DescriptorSetLayoutCreateInfo texInfo({}, 1, &texBinding);
@@ -22,43 +22,66 @@ void Pipeline::CreateDescriptorSetLayout(){
 }
 
 
-void Pipeline::CreateGraphicsPipeline(bool debug){
+void Pipeline::CreateGraphicsPipeline(){
     // std::vector<char> shaderCode;
     // vkUtils::readFile("./shaders/slang.spv", shaderCode);
     // vk::raii::ShaderModule shaderModule = CreateShaderModule(shaderCode);
-    Shader* vertexShader = new Shader("slang", vkContext, vk::ShaderStageFlagBits::eVertex);
+    std::string inputFile;
+    std::string vertexName;
+    std::string fragName;
+    if(!debug) {
+        inputFile = "shader";
+        vertexName = "vertMain";
+        fragName = "fragMain";
+    }
+    else {
+        inputFile = "debug";
+        vertexName = "vertMain";
+        fragName = "fragMain";
+
+    }
+    Shader* vertexShader = new Shader(inputFile, vkContext, vk::ShaderStageFlagBits::eVertex);
     vertexShader->Load();
 
-    Shader* fragShader = new Shader("slang", vkContext, vk::ShaderStageFlagBits::eFragment);
+    Shader* fragShader = new Shader(inputFile, vkContext, vk::ShaderStageFlagBits::eFragment);
     fragShader->Load();
 
     // vertex Shader
     vk::PipelineShaderStageCreateInfo vertShaderStageInfo;
     vertShaderStageInfo.setStage(vk::ShaderStageFlagBits::eVertex)
-        .setModule(vertexShader->GetShaderModule()).setPName("vertMain");
+        .setModule(vertexShader->GetShaderModule()).setPName(vertexName.c_str());
 
     // fragment Shader
     vk::PipelineShaderStageCreateInfo fragShaderStageInfo;
     fragShaderStageInfo.setStage(vk::ShaderStageFlagBits::eFragment)
-        .setModule(fragShader->GetShaderModule()).setPName("fragMain");
+        .setModule(fragShader->GetShaderModule()).setPName(fragName.c_str());
 
 
     vk::PipelineShaderStageCreateInfo shaderStages[] = {vertShaderStageInfo, fragShaderStageInfo};
-    auto bindingDescription = Vertex::getBindingDescription();
-    auto attributeDescriptions = Vertex::getAttributeDescriptions();
 
     vk::PipelineVertexInputStateCreateInfo vertexInputInfo;
-    vertexInputInfo.setVertexBindingDescriptionCount(1)
-        .setPVertexBindingDescriptions(&bindingDescription)
-        .setVertexAttributeDescriptionCount(attributeDescriptions.size())
-        .setPVertexAttributeDescriptions(attributeDescriptions.data());
-
     vk::PipelineInputAssemblyStateCreateInfo inputAssembly; 
-    if(debug)
-        inputAssembly.setTopology(vk::PrimitiveTopology::eLineList);
-    else 
-        inputAssembly.setTopology(vk::PrimitiveTopology::eTriangleList);
+    vk::VertexInputBindingDescription bindingDescription = Vertex::getBindingDescription();
+    std::vector<vk::VertexInputAttributeDescription> attributeDescriptions;
 
+    if(!debug){
+        auto attrs = Vertex::getAttributeDescriptions();
+        // Copy the 4 attributes into the vector
+        attributeDescriptions.assign(attrs.begin(), attrs.end());
+        
+        inputAssembly.setTopology(vk::PrimitiveTopology::eTriangleList);
+    } else {
+        auto attrs = Vertex::getDebugAttributeDescriptions();
+        // Copy the 2 attributes into the vector
+        attributeDescriptions.assign(attrs.begin(), attrs.end());
+        
+        inputAssembly.setTopology(vk::PrimitiveTopology::eLineList);
+    }
+
+    vertexInputInfo.setVertexBindingDescriptionCount(1)
+        .setPVertexBindingDescriptions(&bindingDescription) 
+        .setVertexAttributeDescriptionCount(static_cast<uint32_t>(attributeDescriptions.size()))
+        .setPVertexAttributeDescriptions(attributeDescriptions.data()); 
 
     vk::PipelineViewportStateCreateInfo viewportState;
     viewportState.setViewportCount(1).setScissorCount(1);
@@ -69,8 +92,13 @@ void Pipeline::CreateGraphicsPipeline(bool debug){
 
 
     vk::PipelineRasterizationStateCreateInfo rasterizer({}, vk::False, vk::False, vk::PolygonMode::eFill, vk::CullModeFlagBits::eBack, vk::FrontFace::eCounterClockwise, vk::False, 0.0f, 0.0f, 1.0f, 1.0f);
+
     
-    if(debug) rasterizer.polygonMode = vk::PolygonMode::eLine;
+    if(debug){ 
+        rasterizer.polygonMode = vk::PolygonMode::eLine;
+        rasterizer.cullMode = vk::CullModeFlagBits::eNone; // See I can see it everywhere
+    }
+
     
     vk::PipelineMultisampleStateCreateInfo multisampling;
     multisampling.setRasterizationSamples(vk::SampleCountFlagBits::e1).setSampleShadingEnable(vk::False);
@@ -97,11 +125,19 @@ void Pipeline::CreateGraphicsPipeline(bool debug){
     std::array<vk::DescriptorSetLayout, 2> setLayouts = {*descriptorSetLayout, *textureSetLayout};
 
     vk::PipelineLayoutCreateInfo pipelineLayoutInfo;
-    pipelineLayoutInfo
-        .setSetLayoutCount(static_cast<uint32_t>(setLayouts.size()))
-        .setPSetLayouts(setLayouts.data())
-        .setPushConstantRangeCount(1)
-        .setPPushConstantRanges(&pushConstantRange);
+    if(!debug){
+        pipelineLayoutInfo
+            .setSetLayoutCount(static_cast<uint32_t>(setLayouts.size()))
+            .setPSetLayouts(setLayouts.data())
+            .setPushConstantRangeCount(1)
+            .setPPushConstantRanges(&pushConstantRange);
+    } else {
+        pipelineLayoutInfo
+            .setSetLayoutCount(static_cast<uint32_t>(1))
+            .setPSetLayouts(&setLayouts[0])
+            .setPushConstantRangeCount(1)
+            .setPPushConstantRanges(&pushConstantRange);
+    }
 
     pipelineLayout = vk::raii::PipelineLayout(vkContext->device, pipelineLayoutInfo);
 

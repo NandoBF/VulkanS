@@ -18,9 +18,13 @@ class Scene {
 private:
 
     std::vector<Entity*> entities;
+    std::vector<Mesh*> debugEntities;
 
 public:
 
     void GetRenderableObjects(std::vector<RenderObject>& outObjects);
+    void GetRenderableDebugObjects(std::vector<RenderObject>& outObjects);
     void AddObject(Entity* entity){entities.push_back(entity);};
+
+    void AddDebugObject(Mesh* debugMesh){debugEntities.push_back(debugMesh);};
 };

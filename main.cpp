@@ -25,6 +25,7 @@ int main(void) {
                                             rotation,
                                             glm::vec3(1, 1, 1));
         mainScene->AddObject(carEntity);
+        mainScene->AddDebugObject(carEntity->GetComponent<MeshComponent>()->GetMesh()->GetBoundingBoxMesh());
         std::cout << "Entity added to Scene" << std::endl;
 
 

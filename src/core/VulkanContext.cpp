@@ -225,7 +225,8 @@ void VulkanContext::CreateLogicalDevice()
     vk::PhysicalDeviceVulkan13Features, 
     vk::PhysicalDeviceExtendedDynamicStateFeaturesEXT
     > featureChain(
-        vk::PhysicalDeviceFeatures2(),
+        vk::PhysicalDeviceFeatures2()
+            .setFeatures(vk::PhysicalDeviceFeatures().setFillModeNonSolid(true)),
 
         vk::PhysicalDeviceVulkan11Features()
             .setShaderDrawParameters(true),

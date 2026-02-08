@@ -45,6 +45,13 @@ std::array<vk::VertexInputAttributeDescription, 4> Vertex::getAttributeDescripti
 }
 
 
+std::array<vk::VertexInputAttributeDescription, 2> Vertex::getDebugAttributeDescriptions(){
+        return {
+            vk::VertexInputAttributeDescription(0, 0, vk::Format::eR32G32B32Sfloat, offsetof(Vertex, pos)),
+            vk::VertexInputAttributeDescription(1, 0, vk::Format::eR32G32B32Sfloat, offsetof(Vertex, color))
+        };
+}
+
 
 // Resource Class
 bool Resource::Load(){
@@ -425,10 +432,10 @@ bool Mesh::DoLoad() {
         if(v.pos.y < minPos.y) minPos.y = v.pos.y;
         if(v.pos.z < minPos.z) minPos.z = v.pos.z;
     }
-
     std::cout << "Max x: " << maxPos.x << " Min x: " << minPos.x << std::endl;
     std::cout << "Max y: " << maxPos.y << " Min y: " << minPos.y << std::endl;
     std::cout << "Max z: " << maxPos.z << " Min z: " << minPos.z << std::endl;
+    boundingBox = BoundingBox::CreateBoundingBox(this, minPos, maxPos);
 
     // check for textures
     int textureCount = model.textures.size();
@@ -452,10 +459,6 @@ bool Mesh::DoLoad() {
     std::cout << "Mesh loaded with " << vertices.size() << " vertices, " << indices.size() << " indices and " << textures.size() << " textures!" << std::endl;
     CreateVertexBuffer(vertices);
     CreateIndexBuffer(indices);
-
-    indexCount = static_cast<uint32_t>(indices.size());
-    vertexCount = static_cast<uint32_t>(vertices.size());
-    
 
     return true;
 }
@@ -495,6 +498,8 @@ void Mesh::CreateVertexBuffer(std::vector<Vertex> vertices){
                  vB, vBMemory);
 
     vkContext->copyBuffer(stagingBuffer, vB, stagingInfo.size);
+
+    vertexCount = static_cast<uint32_t>(vertices.size());
 };
 
 
@@ -518,6 +523,8 @@ void Mesh::CreateIndexBuffer(std::vector<uint32_t> indices){
                  iB, iBMemory);
 
     vkContext->copyBuffer(stagingBuffer, iB, bufferSize);
+
+    indexCount = static_cast<uint32_t>(indices.size());
 }
 
 
@@ -588,7 +595,8 @@ bool Shader::DoUnload(){return false;};
 
 // Helpers
 
-std::pair<std::vector<Vertex>, std::vector<uint32_t>> BoundingBox::CreateBoundingBox(glm::vec3 color){
+BoundingBox BoundingBox::CreateBoundingBox(Mesh* mesh, glm::vec3 min, glm::vec3 max, glm::vec3 color){
+    BoundingBox box;
 
     std::vector<Vertex> vertices;
     std::vector<uint32_t> indices;
@@ -614,5 +622,13 @@ std::pair<std::vector<Vertex>, std::vector<uint32_t>> BoundingBox::CreateBoundin
         0, 4, 1, 5, 2, 6, 3, 7  // Vertical sides
     };
 
-    return {vertices, indices};
+    box.vertices = vertices;
+    box.indices = indices;
+
+    std::string bbID = mesh->GetID() + "_bb";
+    box.mesh = new Mesh(bbID, mesh->vkContext);
+    box.mesh->CreateVertexBuffer(box.vertices);
+    box.mesh->CreateIndexBuffer(box.indices);
+
+    return box;
 }
