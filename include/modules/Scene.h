@@ -24,7 +24,9 @@ public:
 
     void GetRenderableObjects(std::vector<RenderObject>& outObjects);
     void GetRenderableDebugObjects(std::vector<RenderObject>& outObjects);
-    void AddObject(Entity* entity){entities.push_back(entity);};
+    void AddObject(Entity* entity){entities.push_back(entity);}
 
-    void AddDebugObject(Mesh* debugMesh){debugEntities.push_back(debugMesh);};
+    void AddDebugObject(Mesh* debugMesh){debugEntities.push_back(debugMesh);}
+
+    std::pair<CameraComponent*, TransformComponent*> GetActiveCamera();
 };

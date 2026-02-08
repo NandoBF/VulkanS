@@ -20,7 +20,6 @@ void Engine::Init(){
     vkContext = std::make_unique<VulkanContext>();
     vkContext->Init(window);
 
-    camera = std::make_unique<Camera>(glm::vec3(0.0f, 0.0f, 3.0f));
     glfwSetInputMode(window, GLFW_CURSOR, GLFW_CURSOR_DISABLED);
     glfwSetCursorPosCallback(window, mouse_callback);
 
@@ -68,7 +67,7 @@ void Engine::EndFrame(){
     }
 
 
-    renderer->Draw(window, renderStats, scenes, camera.get());
+    renderer->Draw(window, renderStats, scenes);
 
 
     auto endTime = std::chrono::high_resolution_clock::now();
@@ -111,28 +110,33 @@ Scene* Engine::CreateScene(){
 
 // TODO: Implement
 Scene* Engine::GetScene(){
-    return nullptr;
+    return scenes[0].get();
 }
 
 
 
 
+// TODO: This needs to be removed. Inputs will be handled by an inputComponent
 void Engine::ProcessInput(float deltaTime){
     if(glfwGetKey(window, GLFW_KEY_ESCAPE) == GLFW_PRESS)
         glfwSetWindowShouldClose(window, true);
 
+    float move = 2.5f;
+    auto [camComp, transComp] = scenes[0]->GetActiveCamera();
+    Camera* cam = camComp->GetHandle();
     if(glfwGetKey(window, GLFW_KEY_W) == GLFW_PRESS)
-        camera->ProcessKeyboard(FORWARD, deltaTime);
+        transComp->position +=  cam->Front * move * deltaTime; 
     if(glfwGetKey(window, GLFW_KEY_S) == GLFW_PRESS)
-        camera->ProcessKeyboard(BACKWARD, deltaTime);
+        transComp->position -= cam->Front * move * deltaTime;
     if(glfwGetKey(window, GLFW_KEY_D) == GLFW_PRESS)
-        camera->ProcessKeyboard(RIGHT, deltaTime);
+        transComp->position += cam->Right * move * deltaTime;
     if(glfwGetKey(window, GLFW_KEY_A) == GLFW_PRESS)
-        camera->ProcessKeyboard(LEFT, deltaTime);
+        transComp->position -= cam->Right * move * deltaTime;
     if(glfwGetKey(window, GLFW_KEY_SPACE) == GLFW_PRESS)
-        camera->ProcessKeyboard(UP, deltaTime);
+        transComp->position += cam->WorldUp * move * deltaTime;
     if(glfwGetKey(window, GLFW_KEY_C) == GLFW_PRESS)
-        camera->ProcessKeyboard(DOWN, deltaTime);
+        transComp->position -= cam->WorldUp * move * deltaTime;
+    cam->dirtyView = true;
 }
 
 void Engine::mouse_callback(GLFWwindow* window, double xposIn, double yposIn){
@@ -152,7 +156,7 @@ void Engine::mouse_callback(GLFWwindow* window, double xposIn, double yposIn){
     app->lastX = xpos;
     app->lastY = ypos;
 
-    app->camera->ProcessMouseMovement(xoffset, yoffset);
+    app->GetScene()->GetActiveCamera().first->GetHandle()->ProcessMouseMovement(xoffset, yoffset);
 }
 
 
@@ -162,5 +166,5 @@ static void framebufferResizeCallback(GLFWwindow* window, int width, int height)
     auto app = reinterpret_cast<Engine*>(glfwGetWindowUserPointer(window));
     app->frameBufferResized = true;
 
-    app->camera->SetAspectRatio((float)width, (float)height);
+    app->GetScene()->GetActiveCamera().first->SetAspectRatio((float)width / (float)height);
 }

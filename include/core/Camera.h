@@ -1,9 +1,10 @@
 #pragma once
 #include "glm/ext/matrix_clip_space.hpp"
+#include "glm/ext/matrix_float4x4.hpp"
 #include "glm/ext/matrix_transform.hpp"
-#include "glm/ext/quaternion_geometric.hpp"
 #include "glm/geometric.hpp"
 #include "glm/trigonometric.hpp"
+#include <cmath>
 #define GLM_FORCE_DEPTH_ZERO_TO_ONE
 #include <glm/glm.hpp>
 #include <glm/gtc/matrix_transform.hpp>
@@ -16,6 +17,21 @@ enum CameraMovement {
     RIGHT,
     UP,
     DOWN
+};
+
+struct Plane {
+    glm::vec3 normal;
+    float distance;
+    
+    void normalize(){
+        float length = glm::length(normal);
+        normal /= length;
+        distance /= length;
+    }
+};
+
+struct Frustum {
+    Plane top, bottom, right, left, far, near;
 };
 
 
@@ -31,6 +47,7 @@ private:
 
         Right = glm::normalize(glm::cross(Front, WorldUp));
         Up = glm::normalize(glm::cross(Right, Front));
+        dirtyView = true;
     }
 
 public:
@@ -47,6 +64,11 @@ public:
     float Zoom;
 
     float AspectRatio;
+    float nearPlane = 0.1f;
+    float farPlane = 100.0f;
+
+    glm::mat4 viewMatrix = glm::mat4(1.0f);
+    bool dirtyView = true;
 
     Camera(glm::vec3 position = glm::vec3(0.0f, 0.0f, 0.0f),
            glm::vec3 up = glm::vec3(0.0f, 1.0f, 0.0f),
@@ -62,14 +84,17 @@ public:
     }
 
 
-    // TODO: Optimize this with caching
-    glm::mat4 GetViewMatrix() const {
-        return glm::lookAt(Position, Position + Front, Up);
+    glm::mat4 GetViewMatrix(glm::vec3 position) {
+        if(dirtyView){
+            viewMatrix = glm::lookAt(position, position + Front, Up);
+            dirtyView = false;
+        } 
+        return viewMatrix;
     }
 
-    glm::mat4 GetProjectionMatrix() const {
+    glm::mat4 GetProjectionMatrix(float aspectRatio, float fov, float nearPlane, float farPlane) const {
         // Right handed, Zero to one depth
-        glm::mat4 proj = glm::perspectiveRH_ZO(glm::radians(Zoom), AspectRatio, 0.1f, 1000.0f);
+        glm::mat4 proj = glm::perspectiveRH_ZO(glm::radians(fov), aspectRatio, nearPlane, farPlane);
         proj[1][1] *= -1;
         return proj;
     }
@@ -86,6 +111,7 @@ public:
             default:
                 break;
         }
+        dirtyView = true;
     }
 
     void ProcessMouseMovement(float xoffset, float yoffset, bool constrainPitch = true){
@@ -107,6 +133,56 @@ public:
         if(height > 0){
             AspectRatio = width / height;
         }
+    }
+
+    Frustum GetFrustum(glm::mat4 view, glm::mat4 proj) {
+        Frustum f;
+
+        glm::mat4 vp = proj * view;
+
+
+        glm::vec4 row0 = glm::vec4(vp[0][0], vp[1][0], vp[2][0], vp[3][0]);
+        glm::vec4 row1 = glm::vec4(vp[0][1], vp[1][1], vp[2][1], vp[3][1]);
+        glm::vec4 row2 = glm::vec4(vp[0][2], vp[1][2], vp[2][2], vp[3][2]);
+        glm::vec4 row3 = glm::vec4(vp[0][3], vp[1][3], vp[2][3], vp[3][3]);
+
+
+        // Extract Planes (Gribb-Hartmann Method)
+        // x: -w to w, y: -w to w, z: 0 to w
+        
+        // Left Plane: x >= -w (Row3 + Row0)
+        f.left.normal       = glm::vec3(row3 + row0);
+        f.left.distance     = (row3 + row0).w;
+
+        // Right Plane: x <= w (Row3 - Row0)
+        f.right.normal      = glm::vec3(row3 - row0);
+        f.right.distance    = (row3 - row0).w;
+        
+        // Bottom Plane: y >= -w (Row3 + Row1)
+        f.bottom.normal     = glm::vec3(row3 + row1);
+        f.bottom.distance   = (row3 + row1).w;
+
+        // Top Plane: y <= w (Row3 - Row1)
+        f.top.normal        = glm::vec3(row3 - row1);
+        f.top.distance      = (row2 - row1).w;
+
+        // Near Plane: z >= 0 (Row2)
+        f.near.normal       = glm::vec3(row2);
+        f.near.distance     = row2.w;
+
+        // Far Plane: z <= w (Row3 - Row2)
+        f.far.normal        = glm::vec3(row3 - row2);
+        f.far.distance      = (row3 - row2).w;
+
+        f.left.normalize();
+        f.right.normalize();
+        f.bottom.normalize();
+        f.top.normalize();
+        f.near.normalize();
+        f.far.normalize();
+
+        return f;
+
     }
 };
 

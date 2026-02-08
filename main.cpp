@@ -1,4 +1,6 @@
+#include "Components.h"
 #include "Engine.h"
+#include "glm/fwd.hpp"
 #include <cstdlib>
 #include <exception>
 #include <iostream>
@@ -14,8 +16,11 @@ int main(void) {
 
         Scene* mainScene = engine.CreateScene();
         Entity* carEntity = new Entity("car");
+        Entity* camEntity = new Entity("cam");
         carEntity->AddComponent<MeshComponent>(carMeshH.Get(), nullptr);
 
+        camEntity->AddComponent<CameraComponent>();
+        camEntity->AddComponent<TransformComponent>();
 
         glm::quat rotation = glm::vec3(0.0f);
         //glm::quat rotation = glm::angleAxis(glm::radians(90.0f), glm::vec3(1.0f, 0.f, 0.f));
@@ -25,6 +30,7 @@ int main(void) {
                                             rotation,
                                             glm::vec3(1, 1, 1));
         mainScene->AddObject(carEntity);
+        mainScene->AddObject(camEntity);
         mainScene->AddDebugObject(carEntity->GetComponent<MeshComponent>()->GetMesh()->GetBoundingBoxMesh());
         std::cout << "Entity added to Scene" << std::endl;
 

@@ -47,7 +47,6 @@ private:
 
 public:
     bool frameBufferResized;
-    std::unique_ptr<Camera> camera;
 
     bool isRunning() const;
 

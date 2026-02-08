@@ -1,5 +1,6 @@
 #include "modules/Scene.h"
 #include "Components.h"
+#include <iostream>
 
 
 
@@ -33,7 +34,6 @@ void Scene::GetRenderableObjects(std::vector<RenderObject>& outObjects){
                 outObjects.push_back(obj);
             }
         }
-
     }
 }
 
@@ -48,4 +48,16 @@ void Scene::GetRenderableDebugObjects(std::vector<RenderObject>& outObjects){
         obj.transform = glm::mat4(1.0f);
         outObjects.push_back(obj);
     }
+}
+
+std::pair<CameraComponent*, TransformComponent*> Scene::GetActiveCamera(){
+    for(auto& entity : entities){
+        auto cam = entity->GetComponent<CameraComponent>();
+        if(cam){
+            if(cam->IsPrimary()){
+                return { cam, entity->GetComponent<TransformComponent>() };
+            }
+        }
+    }
+    return { nullptr, nullptr };
 }

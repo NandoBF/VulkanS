@@ -96,7 +96,7 @@ void Pipeline::CreateGraphicsPipeline(){
     
     if(debug){ 
         rasterizer.polygonMode = vk::PolygonMode::eLine;
-        rasterizer.cullMode = vk::CullModeFlagBits::eNone; // See I can see it everywhere
+        rasterizer.cullMode = vk::CullModeFlagBits::eNone; // So I can see it everywhere
     }
 
     

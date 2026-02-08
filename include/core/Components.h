@@ -4,6 +4,7 @@
 #include <glm/gtc/matrix_transform.hpp>
 #include <glm/gtc/quaternion.hpp>
 #include "core/Resources.h"
+#include "core/Camera.h"
 
 class Entity;
 
@@ -61,18 +62,19 @@ public:
 
 class TransformComponent : public Component {
 private:
-    glm::vec3 position  = glm::vec3(0.0f);
     glm::quat rotation  = glm::quat(1.0f, 0.0f, 0.0f, 0.0f);
     glm::vec3 scale     = glm::vec3(1.0f);
     
     // cached
     mutable glm::mat4 transformMatrix   = glm::mat4(1.0f);
-    mutable bool transformDirty         = true; // true when transformMatrix needs to be updated
     //
 public:    
+    glm::vec3 position  = glm::vec3(0.0f);
+    mutable bool transformDirty         = true; // true when transformMatrix needs to be updated
 
     TransformComponent(glm::vec3 pos, glm::quat rot, glm::vec3 s) 
     : position(pos), rotation(rot), scale(s) {}
+    TransformComponent(){}
     void SetPosition(const glm::vec3& pos);
     void SetRotation(const glm::quat& rot);
     void SetScale(const glm::vec3& s);
@@ -103,6 +105,33 @@ public:
 };
 
 
+class CameraComponent : public Component {
+private:
+    Camera* camera = new Camera();
+    float fov = 45.0f;
+    float nearPlane = 0.1f;
+    float farPlane = 10.0f;
+    float aspectRatio = 1.77;
+    bool isPrimary = true;
+
+public:
+    glm::mat4 GetProjection() const {
+        return camera->GetProjectionMatrix(aspectRatio, fov, nearPlane, farPlane);
+    }
+
+    glm::mat4 GetView(glm::vec3 position) const {
+        return camera->GetViewMatrix(position);
+    }
+
+    void SetAspectRatio(float aspectRatio){ this->aspectRatio = aspectRatio; }
+    void Off(){ isPrimary = false; }
+    void On(){ isPrimary = true; }
+    bool IsPrimary() { return isPrimary; }
+
+    Camera* GetHandle(){ return camera; }
+};
+
+
 class Entity {
 private:
     std::string name;
@@ -128,6 +157,9 @@ public:
 
     template<typename T>
     T* GetComponent();
+
+    template<typename T>
+    bool HasComponent();
 
     template<typename T>
     bool RemoveComponent();
@@ -172,6 +204,18 @@ T* Entity::GetComponent(){
     }
     return nullptr;
 }
+
+
+template<typename T>
+bool Entity::HasComponent(){
+    size_t typeID = Component::GetTypeID<T>();
+    auto it = componentMap.find(typeID);
+    if(it != componentMap.end()) return true;
+    return false;
+}
+
+
+
 
 template<typename T>
 bool Entity::RemoveComponent() {

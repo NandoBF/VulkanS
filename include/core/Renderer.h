@@ -62,7 +62,7 @@ private:
     void CreateSyncObjects();
 
     void RecordCommandBuffer(std::vector<RenderObject> renderables, std::vector<RenderObject> renderablesDebug, RenderStats& renderStats);
-    void UpdateUniformBuffer(uint32_t currentImage, Camera* camera);
+    void UpdateUniformBuffer(uint32_t currentImage, glm::mat4 camView, glm::mat4 camProj);
 
     void CreateFallbackTexture();
 
@@ -79,5 +79,5 @@ public:
 
     Renderer(VulkanContext* vkC, Swapchain* sc, Pipeline* pipeline, Pipeline* debugPipeline);
 
-    void Draw(GLFWwindow* window, RenderStats& renderStats, const ScenesVector& scenes, Camera* camera);
+    void Draw(GLFWwindow* window, RenderStats& renderStats, const ScenesVector& scenes);
 };

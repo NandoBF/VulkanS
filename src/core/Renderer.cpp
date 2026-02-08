@@ -30,10 +30,21 @@ Renderer::Renderer(VulkanContext* vkC, Swapchain* sc, Pipeline* pipeline, Pipeli
 }
 
 
-void Renderer::Draw(GLFWwindow* window, RenderStats& renderStats, const ScenesVector& scenes, Camera* camera){
+void Renderer::Draw(GLFWwindow* window, RenderStats& renderStats, const ScenesVector& scenes){
     if(!debugOverlay){
          debugOverlay = new DebugOverlay(vkContext, window, swapchain);
     }
+
+    // Camera Things
+    auto [camComp, transComp] = scenes[0]->GetActiveCamera(); 
+
+    if(!camComp || !transComp){
+        std::cout << "No camera! Skipping render!" << std::endl;
+        return;
+    }
+    glm::mat4 view = camComp->GetView(transComp->GetPosition());
+    glm::mat4 proj = camComp->GetProjection();
+    ///
 
     
     // Handle resizing
@@ -41,7 +52,7 @@ void Renderer::Draw(GLFWwindow* window, RenderStats& renderStats, const ScenesVe
         frameBufferResized = false;
         swapchain->Recreate(window);
 
-        UpdateUniformBuffer(currentFrame, camera);
+        UpdateUniformBuffer(currentFrame, view, proj);
         return;
     }
 
@@ -85,7 +96,7 @@ void Renderer::Draw(GLFWwindow* window, RenderStats& renderStats, const ScenesVe
 
     //debugOver->DrawFPSCounter(0, 1);
 
-    UpdateUniformBuffer(currentFrame, camera);
+    UpdateUniformBuffer(currentFrame, view, proj);
 
     commandBuffers[currentFrame].reset();
 
@@ -121,7 +132,7 @@ void Renderer::Draw(GLFWwindow* window, RenderStats& renderStats, const ScenesVe
 
 
 
-void Renderer::UpdateUniformBuffer(uint32_t currentImage, Camera* camera){
+void Renderer::UpdateUniformBuffer(uint32_t currentImage, glm::mat4 camView, glm::mat4 camProj){
     static auto startTime = std::chrono::high_resolution_clock::now();
     auto currentTime = std::chrono::high_resolution_clock::now();
     float time = std::chrono::duration<float, std::chrono::seconds::period>(currentTime - startTime).count();
@@ -133,8 +144,8 @@ void Renderer::UpdateUniformBuffer(uint32_t currentImage, Camera* camera){
 
 
     UniformBufferObject ubo;
-    ubo.view = camera->GetViewMatrix();
-    ubo.proj = camera->GetProjectionMatrix(); 
+    ubo.view = camView;
+    ubo.proj = camProj; 
 
     memcpy(uniformBuffersMapped[currentImage], &ubo, sizeof(ubo));
 }
@@ -451,6 +462,7 @@ vk::DescriptorSet Renderer::GetDescriptorSetForTexture(Texture* texture){
     return rawHandle;
 
 }
+
 
 
 
