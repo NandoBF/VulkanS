@@ -155,11 +155,14 @@ struct SubMesh {
 };
 
 struct BoundingBox {
-    std::vector<Vertex> vertices;
-    std::vector<uint32_t> indices;
+    glm::vec3 min;
+    glm::vec3 max;
     Mesh* mesh;
 
-    static BoundingBox CreateBoundingBox(Mesh* mesh, glm::vec3 min, glm::vec3 max, glm::vec3 color = glm::vec3(1.0f, 1.0f, 1.0f));
+    void CreateRenderableMesh(Mesh* mesh, glm::vec3 color = glm::vec3(1.0f, 1.0f, 1.0f));
+
+    glm::vec3 getCenter() const { return (min + max) * 0.5f; }
+    glm::vec3 getExtent() const { return (max - min) * 0.5f;}
 };
 
 class Mesh : public Resource {
@@ -178,7 +181,7 @@ private:
 
     std::vector<Texture*> textures; // NOTE: Its probably better to use unique_ptr
     std::vector<SubMesh> subMeshes;
-    BoundingBox boundingBox;
+    BoundingBox boundingBox{};
 
 
 
@@ -203,7 +206,6 @@ public:
     const std::vector<SubMesh> GetSubMeshes(){return subMeshes;}
     const uint32_t GetVertexCount(){ return vertexCount; }
 
-    const BoundingBox GetBoundingBox() { return boundingBox; }
     Mesh* GetBoundingBoxMesh() { return boundingBox.mesh; }
 
     void CreateVertexBuffer(std::vector<Vertex> vertices);

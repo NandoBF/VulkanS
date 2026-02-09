@@ -8,6 +8,8 @@
 #include <string>
 #include <vulkan/vulkan.hpp>
 #include <vulkan/vulkan_enums.hpp>
+#include "glm/common.hpp"
+#include "glm/detail/qualifier.hpp"
 #include "glm/ext/matrix_transform.hpp"
 #include "glm/fwd.hpp"
 #include "glm/geometric.hpp"
@@ -55,11 +57,13 @@ std::array<vk::VertexInputAttributeDescription, 2> Vertex::getDebugAttributeDesc
 
 // Resource Class
 bool Resource::Load(){
+    if(loaded) return false;
     loaded = DoLoad();
     return loaded;
 }
 
 void Resource::Unload(){
+    if(!loaded) return;
     DoUnload();
     loaded = false;
 }
@@ -420,22 +424,21 @@ bool Mesh::DoLoad() {
         ProcessNode(model, nodeIdx, glm::mat4(1.0f), vertices, indices, subMeshes);
     }
 
-    // Calculate bounding box
-    glm::vec3 minPos = glm::vec3(0.0f);
-    glm::vec3 maxPos = glm::vec3(0.0f);
-    for(Vertex v : vertices){
-        if(v.pos.x > maxPos.x) maxPos.x = v.pos.x;
-        if(v.pos.y > maxPos.y) maxPos.y = v.pos.y;
-        if(v.pos.z > maxPos.z) maxPos.z = v.pos.z;
 
-        if(v.pos.x < minPos.x) minPos.x = v.pos.x;
-        if(v.pos.y < minPos.y) minPos.y = v.pos.y;
-        if(v.pos.z < minPos.z) minPos.z = v.pos.z;
+    // Calculate bounding box
+    if(!vertices.empty()){
+        boundingBox.min = vertices[0].pos;
+        boundingBox.max = vertices[0].pos;
+
+        for(const auto& v : vertices){
+            boundingBox.min = glm::min(boundingBox.min, v.pos);
+            boundingBox.max = glm::max(boundingBox.max, v.pos);
+        }
+    } else {
+        boundingBox.min = glm::vec3(0.0f);
+        boundingBox.max = glm::vec3(0.0f);
     }
-    std::cout << "Max x: " << maxPos.x << " Min x: " << minPos.x << std::endl;
-    std::cout << "Max y: " << maxPos.y << " Min y: " << minPos.y << std::endl;
-    std::cout << "Max z: " << maxPos.z << " Min z: " << minPos.z << std::endl;
-    boundingBox = BoundingBox::CreateBoundingBox(this, minPos, maxPos);
+    boundingBox.CreateRenderableMesh(this);
 
     // check for textures
     int textureCount = model.textures.size();
@@ -477,6 +480,8 @@ bool Mesh::DoUnload(){
 void Mesh::CreateVertexBuffer(std::vector<Vertex> vertices){
     vk::DeviceSize bufferSize = sizeof(vertices[0]) * vertices.size();
 
+
+
     // create staging buffer
     vk::BufferCreateInfo stagingInfo({}, bufferSize, vk::BufferUsageFlagBits::eTransferSrc, vk::SharingMode::eExclusive);
     vk::raii::Buffer stagingBuffer(vkContext->device, stagingInfo);
@@ -500,6 +505,7 @@ void Mesh::CreateVertexBuffer(std::vector<Vertex> vertices){
     vkContext->copyBuffer(stagingBuffer, vB, stagingInfo.size);
 
     vertexCount = static_cast<uint32_t>(vertices.size());
+
 };
 
 
@@ -595,15 +601,13 @@ bool Shader::DoUnload(){return false;};
 
 // Helpers
 
-BoundingBox BoundingBox::CreateBoundingBox(Mesh* mesh, glm::vec3 min, glm::vec3 max, glm::vec3 color){
-    BoundingBox box;
-
-    std::vector<Vertex> vertices;
-    std::vector<uint32_t> indices;
+void BoundingBox::CreateRenderableMesh(Mesh* mesh, glm::vec3 color){
+    glm::vec3 min = this->min;
+    glm::vec3 max = this->max;
     
     glm::vec3 normals = glm::vec3(0.0f, 1.0f, 0.0f); // Debug boxes so they shouldnt need normals
 
-    vertices = {
+    std::vector<Vertex> vertices = {
         {{min.x, min.y, min.z}, color, normals, {0,0}}, // Bottom-Left-Front
         {{max.x, min.y, min.z}, color, normals, {1,0}}, // Bottom-Right-Front
         {{max.x, min.y, max.z}, color, normals, {1,1}}, // Botton-Right-Back
@@ -616,19 +620,15 @@ BoundingBox BoundingBox::CreateBoundingBox(Mesh* mesh, glm::vec3 min, glm::vec3 
     };
 
     // Indices for wireframe. I dont think Ill ever need a solid bounding box
-    indices = {
+    std::vector<uint32_t> indices = {
         0, 1, 1, 2, 2, 3, 3, 0, // Bottom loop
         4, 5, 5, 6, 6, 7, 7, 4, // Top loop
         0, 4, 1, 5, 2, 6, 3, 7  // Vertical sides
     };
 
-    box.vertices = vertices;
-    box.indices = indices;
 
     std::string bbID = mesh->GetID() + "_bb";
-    box.mesh = new Mesh(bbID, mesh->vkContext);
-    box.mesh->CreateVertexBuffer(box.vertices);
-    box.mesh->CreateIndexBuffer(box.indices);
-
-    return box;
+    this->mesh = new Mesh(bbID, mesh->vkContext);
+    this->mesh->CreateVertexBuffer(vertices);
+    this->mesh->CreateIndexBuffer(indices);
 }

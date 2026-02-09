@@ -24,7 +24,6 @@ private:
     std::unique_ptr<Pipeline> debugPipeline;
     std::unique_ptr<Renderer> renderer;
 
-    // TODO: Implement everything in this paragraph
     std::unique_ptr<ResourceManager> resourceManager;
 
     GLFWwindow* window; // TODO: you know what
@@ -54,6 +53,8 @@ public:
     void EndFrame();
     void Init();
     void Cleanup();
+
+
 
     // NOTE: DO NOT FREE THIS POINTER YOU FUCKING IDIOT
     /**

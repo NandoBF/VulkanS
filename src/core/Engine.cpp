@@ -11,7 +11,6 @@
 constexpr uint32_t WIDTH = 800;
 constexpr uint32_t HEIGHT = 800;
 
-// TODO: Implement Debug features!!!! Separate pipeline, yadayada
 static void framebufferResizeCallback(GLFWwindow* window, int width, int height);
 
 void Engine::Init(){

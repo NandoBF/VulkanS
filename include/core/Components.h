@@ -95,7 +95,6 @@ private:
 
 public:
     MeshComponent(Mesh* m, Material* mat);
-    MeshComponent(const std::string& id, VulkanContext* vkC); // NOTE: Temporary
     void SetMesh(Mesh* m) { mesh = m; }
     void SetMaterial(Material* mat) { material = mat; }
 
@@ -129,6 +128,10 @@ public:
     bool IsPrimary() { return isPrimary; }
 
     Camera* GetHandle(){ return camera; }
+
+    Frustum GetFrustum(glm::mat4 view, glm::mat4 proj){
+        return camera->GetFrustum(view, proj); 
+    }
 };
 
 

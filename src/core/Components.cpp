@@ -78,10 +78,6 @@ MeshComponent::MeshComponent(Mesh* mesh, Material* mat)
     this->mesh->Load();
 }
 
-MeshComponent::MeshComponent(const std::string& id, VulkanContext* vkC){
-    mesh = new Mesh(id, vkC);
-    mesh->Load();
-}
 
 
 void MeshComponent::Render(vk::CommandBuffer cmd) {

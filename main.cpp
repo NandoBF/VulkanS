@@ -22,8 +22,8 @@ int main(void) {
         camEntity->AddComponent<CameraComponent>();
         camEntity->AddComponent<TransformComponent>();
 
-        glm::quat rotation = glm::vec3(0.0f);
-        //glm::quat rotation = glm::angleAxis(glm::radians(90.0f), glm::vec3(1.0f, 0.f, 0.f));
+        //glm::quat rotation = glm::vec3(0.0f);
+        glm::quat rotation = glm::angleAxis(glm::radians(30.0f), glm::vec3(1.0f, 0.f, 0.f));
         //rotation *= glm::angleAxis(glm::radians(90.0f), glm::vec3(0.0f, 1.0f, 0.f));
         carEntity->AddComponent<TransformComponent>(
                                             glm::vec3(0, 0, 0),
