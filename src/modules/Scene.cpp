@@ -37,15 +37,22 @@ void Scene::GetRenderableObjects(std::vector<RenderObject>& outObjects){
     }
 }
 
+
 void Scene::GetRenderableDebugObjects(std::vector<RenderObject>& outObjects){
     
-    for(Mesh* m : debugEntities){
+    for(DebugEntity* e : debugEntities){
+        if(!e->IsActive()) continue;
+        auto meshComp = e->GetComponent<MeshComponent>();
+        auto transComp = e->GetTrackedComponent<TransformComponent>();
+        if(!meshComp || !transComp) continue;
+
+        Mesh* mesh = meshComp->GetMesh();
         RenderObject obj;
-        obj.mesh = m;
+        obj.mesh = mesh;
         obj.firstIndex = 0;
-        obj.indexCount = m->GetIndexCount();
+        obj.indexCount = mesh->GetIndexCount();
         obj.textureIndex = 0;
-        obj.transform = glm::mat4(1.0f);
+        obj.transform = transComp->GetTransformMatrix();
         outObjects.push_back(obj);
     }
 }

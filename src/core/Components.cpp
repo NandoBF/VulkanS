@@ -75,7 +75,7 @@ glm::mat4 TransformComponent::GetTransformMatrix() {
 
 MeshComponent::MeshComponent(Mesh* mesh, Material* mat)
 : mesh(mesh), material(mat){
-    this->mesh->Load();
+    //this->mesh->Load();
 }
 
 

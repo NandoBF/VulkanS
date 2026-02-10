@@ -142,8 +142,6 @@ private:
 
     std::vector<std::unique_ptr<Component>> components;
     std::unordered_map<size_t, Component*> componentMap;
-
-
 public:
     explicit Entity(const std::string& entityName) : name(entityName){}
 
@@ -166,10 +164,34 @@ public:
 
     template<typename T>
     bool RemoveComponent();
+
+};
+
+
+// MEM: This entity does not have a way to manage its lifetime, when the parent entity is deleted its DebugEntity's should be as well.
+class DebugEntity : public Entity{
+private:
+    std::unordered_map<size_t, Component*> trackedComponents;
+    Entity* parentEntity;
+
+public:
+    explicit DebugEntity(const std::string& name, Entity* parent)
+    : Entity(name), parentEntity(parent){};
+
+    template<typename T>
+    void TrackParentComponent();
+
+    template<typename T>
+    void StopTrackingParentComponent();
+
+    template<typename T>
+    T* GetTrackedComponent();
 };
 
 
 // Templates 
+
+
 
 template<typename T>
 size_t ComponentTypeIDSystem::GetTypeID(){
@@ -178,6 +200,15 @@ size_t ComponentTypeIDSystem::GetTypeID(){
 }
 
 
+/**
+ * @brief Adds a component to an Entity. This creates a new component using its contructor
+ *
+ * @tparam T The type of the component 
+ * @tparam Args The Arguments needed for the constructor of the entity
+ * @param args Multiple arguments needed 
+ * @pointer_lifetime The component lifetime is handled bu the Entity, as such the returned pointer should not be freed.
+ * @return A pointer to the created component. 
+ */
 template<typename T, typename... Args>
 T* Entity::AddComponent(Args&&... args){
     static_assert(std::is_base_of<Component, T>::value, "T must derive of Component");
@@ -198,6 +229,14 @@ T* Entity::AddComponent(Args&&... args){
     return componentPtr;
 }
 
+
+
+/**
+ * @brief Gets a component from the Entity
+ *
+ * @tparam T The type of component 
+ * @return A pointer to the component. Returns nullptr if the entity does not have the component. 
+ */
 template<typename T>
 T* Entity::GetComponent(){
     size_t typeID = Component::GetTypeID<T>();
@@ -209,6 +248,12 @@ T* Entity::GetComponent(){
 }
 
 
+/**
+ * @brief Looks for a component inside the Entity
+ *
+ * @tparam T The type of component 
+ * @return Whether the entity has the component. 
+ */
 template<typename T>
 bool Entity::HasComponent(){
     size_t typeID = Component::GetTypeID<T>();
@@ -220,6 +265,12 @@ bool Entity::HasComponent(){
 
 
 
+/**
+ * @brief Removes a component from the Entity. It erases it from the componentsMap and destroys the Component itself from the 'components' vector.
+ *
+ * @tparam T The type of component to Remove 
+ * @return True if successfully removed. False otherwise, including if the component does not exist.
+ */
 template<typename T>
 bool Entity::RemoveComponent() {
     size_t typeID = Component::GetTypeID<T>();
@@ -236,4 +287,48 @@ bool Entity::RemoveComponent() {
         }    
     }
     return false;
+}
+
+
+
+/**
+ * @brief Start tracking a component from the parent Entity
+ *
+ * @tparam T The type of component to track
+ */
+template<typename T>
+void DebugEntity::TrackParentComponent(){
+    auto comp = parentEntity->GetComponent<T>();
+    if (!comp) return;
+    size_t typeID = Component::GetTypeID<T>();
+    trackedComponents[typeID] = comp;
+}
+
+
+/**
+ * @brief Stop tracking a component from the parent Entity. This simply removes the Component* from the 'trackedComponents' class member. It does not free or delete the parent Component
+ *
+ * @tparam T The type of component to stop tracking 
+ */
+template<typename T>
+void DebugEntity::StopTrackingParentComponent(){
+    size_t typeID = Component::GetTypeID<T>();
+    auto it = trackedComponents.find(typeID);
+    if(it != trackedComponents.end()){
+        trackedComponents.erase(it); // It still belongs to parent, so we just remove from map
+    }
+}
+
+
+
+
+template<typename T>
+T* DebugEntity::GetTrackedComponent(){
+    size_t typeID = Component::GetTypeID<T>();
+    auto it = trackedComponents.find(typeID);
+    if(it != trackedComponents.end()){
+        return static_cast<T*>(it->second);
+    }
+
+    return nullptr;
 }

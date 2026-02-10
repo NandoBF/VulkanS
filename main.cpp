@@ -29,9 +29,15 @@ int main(void) {
                                             glm::vec3(0, 0, 0),
                                             rotation,
                                             glm::vec3(1, 1, 1));
+        
+        DebugEntity* carDebug = new DebugEntity("carAABB", carEntity);
+        carDebug->AddComponent<MeshComponent>(carEntity->GetComponent<MeshComponent>()->GetMesh()->GetBoundingBoxMesh(), nullptr);
+        carDebug->TrackParentComponent<TransformComponent>();
+
+
         mainScene->AddObject(carEntity);
         mainScene->AddObject(camEntity);
-        mainScene->AddDebugObject(carEntity->GetComponent<MeshComponent>()->GetMesh()->GetBoundingBoxMesh());
+        mainScene->AddDebugObject(carDebug);
         std::cout << "Entity added to Scene" << std::endl;
 
 

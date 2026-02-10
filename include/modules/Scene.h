@@ -18,15 +18,14 @@ class Scene {
 private:
 
     std::vector<Entity*> entities;
-    std::vector<Mesh*> debugEntities;
-
+    std::vector<DebugEntity*> debugEntities;
 public:
 
     void GetRenderableObjects(std::vector<RenderObject>& outObjects);
     void GetRenderableDebugObjects(std::vector<RenderObject>& outObjects);
     void AddObject(Entity* entity){entities.push_back(entity);}
 
-    void AddDebugObject(Mesh* debugMesh){debugEntities.push_back(debugMesh);}
+    void AddDebugObject(DebugEntity* debugEntity){debugEntities.push_back(debugEntity);}
 
     std::pair<CameraComponent*, TransformComponent*> GetActiveCamera();
 };
