@@ -165,6 +165,19 @@ struct BoundingBox {
     glm::vec3 getExtent() const { return (max - min) * 0.5f;}
 };
 
+
+
+/**
+ * @brief Transforms a BoundingBox into world space
+ *
+ * @param localBounds The BoundingBox in local space
+ * @param model The transformation matrix to apply 
+ * @return World space aligned BoundingBox
+ */
+
+
+
+
 class Mesh : public Resource {
 private:
     vk::raii::Buffer vB                     = nullptr; // Vertex buffer
@@ -207,6 +220,7 @@ public:
     const uint32_t GetVertexCount(){ return vertexCount; }
 
     Mesh* GetBoundingBoxMesh() { return boundingBox.mesh; }
+    BoundingBox GetBoundingBox() { return boundingBox; }
 
     void CreateVertexBuffer(std::vector<Vertex> vertices);
     void CreateIndexBuffer(std::vector<uint32_t> indices);

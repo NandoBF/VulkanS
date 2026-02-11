@@ -1,6 +1,8 @@
 #include "modules/Scene.h"
+#include "Camera.h"
 #include "Components.h"
-#include <iostream>
+#include "Resources.h"
+#include "VulkanUtils.h"
 
 
 
@@ -14,11 +16,27 @@ void Scene::GetRenderableObjects(std::vector<RenderObject>& outObjects){
 
         auto meshComp = entity->GetComponent<MeshComponent>();
         auto transComp = entity->GetComponent<TransformComponent>();
+        Frustum frustum; // TODO: Function to get frustum directly
+        {
+            const auto camPair = GetActiveCamera();
+            const auto viewMatrix = camPair.first->GetView(camPair.second->GetPosition());
+            const auto projMatrix = camPair.first->GetProjection();
+            frustum = camPair.first->GetFrustum(viewMatrix, projMatrix);
+        }
 
         if(meshComp && transComp){
             Mesh* mesh = meshComp->GetMesh();
             const auto& subMeshes = mesh->GetSubMeshes();
             glm::mat4 matrix = transComp->GetTransformMatrix();
+
+            // Frustum Culling //
+            // NOTE: AABB Should probably be cached
+            BoundingBox aabb = vkUtils::CreateWorldAABB(mesh->GetBoundingBox(), matrix);
+
+            if(!vkUtils::IsAABBInFrustum(frustum, aabb)){
+                continue;
+            }
+            // //////////////////
 
             for(int i = 0; i < subMeshes.size(); i++){
                 const auto& sub = subMeshes[i];
@@ -36,6 +54,7 @@ void Scene::GetRenderableObjects(std::vector<RenderObject>& outObjects){
         }
     }
 }
+
 
 
 void Scene::GetRenderableDebugObjects(std::vector<RenderObject>& outObjects){
