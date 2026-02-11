@@ -109,7 +109,7 @@ private:
     Camera* camera = new Camera();
     float fov = 45.0f;
     float nearPlane = 0.1f;
-    float farPlane = 10.0f;
+    float farPlane = 100.0f;
     float aspectRatio = 1.77;
     bool isPrimary = true;
 

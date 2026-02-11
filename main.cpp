@@ -1,12 +1,17 @@
 #include "Components.h"
 #include "Engine.h"
 #include "glm/fwd.hpp"
+#include <array>
 #include <cstdlib>
 #include <exception>
 #include <iostream>
+#include <string>
 
 
 int main(void) {
+    int entityNum = 5;
+    Entity* entities[5];
+
     try{
         Engine engine = Engine();
         engine.Init();
@@ -15,29 +20,36 @@ int main(void) {
         ResourceHandle<Mesh> carMeshH = resManager->Load<Mesh>("gtr.glb");
 
         Scene* mainScene = engine.CreateScene();
-        Entity* carEntity = new Entity("car");
+
+
+        glm::quat rotation = glm::angleAxis(glm::radians(30.0f), glm::vec3(1.0f, 0.f, 0.f));
+        //glm::quat rotation = glm::vec3(0.0f);
+        //rotation *= glm::angleAxis(glm::radians(90.0f), glm::vec3(0.0f, 1.0f, 0.f));
+        for(int i = 0; i < entityNum; i++){
+            Entity* carEntity = new Entity("car_" + std::to_string(i));
+            carEntity->AddComponent<MeshComponent>(carMeshH.Get(), nullptr);
+
+
+            carEntity->AddComponent<TransformComponent>(
+                                                glm::vec3(3 * i, 0, 0),
+                                                rotation,
+                                                glm::vec3(1, 1, 1));
+
+            mainScene->AddObject(carEntity);
+            entities[i] = carEntity;
+        }
         Entity* camEntity = new Entity("cam");
-        carEntity->AddComponent<MeshComponent>(carMeshH.Get(), nullptr);
 
         camEntity->AddComponent<CameraComponent>();
         camEntity->AddComponent<TransformComponent>();
 
-        //glm::quat rotation = glm::vec3(0.0f);
-        glm::quat rotation = glm::angleAxis(glm::radians(30.0f), glm::vec3(1.0f, 0.f, 0.f));
-        //rotation *= glm::angleAxis(glm::radians(90.0f), glm::vec3(0.0f, 1.0f, 0.f));
-        carEntity->AddComponent<TransformComponent>(
-                                            glm::vec3(0, 0, 0),
-                                            rotation,
-                                            glm::vec3(1, 1, 1));
-        
-        DebugEntity* carDebug = new DebugEntity("carAABB", carEntity);
-        carDebug->AddComponent<MeshComponent>(carEntity->GetComponent<MeshComponent>()->GetMesh()->GetBoundingBoxMesh(), nullptr);
-        carDebug->TrackParentComponent<TransformComponent>();
+        //DebugEntity* carDebug = new DebugEntity("carAABB", carEntity);
+        //carDebug->AddComponent<MeshComponent>(carEntity->GetComponent<MeshComponent>()->GetMesh()->GetBoundingBoxMesh(), nullptr);
+        //carDebug->TrackParentComponent<TransformComponent>();
 
 
-        mainScene->AddObject(carEntity);
         mainScene->AddObject(camEntity);
-        mainScene->AddDebugObject(carDebug);
+        //mainScene->AddDebugObject(carDebug);
         std::cout << "Entity added to Scene" << std::endl;
 
 
