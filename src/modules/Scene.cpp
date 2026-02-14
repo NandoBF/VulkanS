@@ -16,13 +16,7 @@ void Scene::GetRenderableObjects(std::vector<RenderObject>& outObjects){
 
         auto meshComp = entity->GetComponent<MeshComponent>();
         auto transComp = entity->GetComponent<TransformComponent>();
-        Frustum frustum; // TODO: Function to get frustum directly
-        {
-            const auto camPair = GetActiveCamera();
-            const auto viewMatrix = camPair.first->GetView(camPair.second->GetPosition());
-            const auto projMatrix = camPair.first->GetProjection();
-            frustum = camPair.first->GetFrustum(viewMatrix, projMatrix);
-        }
+        Frustum frustum = GetActiveCameraFrustum();
 
         if(meshComp && transComp){
             Mesh* mesh = meshComp->GetMesh();
@@ -86,4 +80,11 @@ std::pair<CameraComponent*, TransformComponent*> Scene::GetActiveCamera(){
         }
     }
     return { nullptr, nullptr };
+}
+
+Frustum Scene::GetActiveCameraFrustum(){
+    const auto camPair = GetActiveCamera();
+    const auto viewMatrix = camPair.first->GetView(camPair.second->GetPosition());
+    const auto projMatrix = camPair.first->GetProjection();
+    return camPair.first->GetFrustum(viewMatrix, projMatrix);
 }

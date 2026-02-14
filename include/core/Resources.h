@@ -3,6 +3,7 @@
 #include "core/Pipeline.h"
 #include <utility>
 #include <vulkan/vulkan_core.h>
+#include <vulkan/vulkan_raii.hpp>
 #define GLM_FORCE_DEPTH_ZERO_TO_ONE
 #include <glm/glm.hpp>
 #include <glm/gtc/type_ptr.hpp>
@@ -232,20 +233,38 @@ protected:
 
 
 
+struct MaterialData {
+    glm::vec4  baseColorFactor = glm::vec4(1.0f); // Tint
+};
 
-// TODO: Do this
+
 class Material : public Resource {
 private:
-    glm::vec4 colorTint;
+    VulkanContext* vkContext;
+    Pipeline* pipelineRef = nullptr;
+
+    MaterialData materialData;
     std::vector<Texture*> textures;
 
 
     vk::raii::DescriptorSet descriptorSet = nullptr;
-    Pipeline* pipelineRef = nullptr;
+
+    vk::raii::Buffer uniformBuffer = nullptr;
+    vk::raii::DeviceMemory uniformMemory = nullptr;
+
+    void CreateUniformBuffer();
+    void UpdateUniformBuffer(); // Upload to GPU
 public:
-    explicit Material(const std::string& name) : Resource(name){}
-    void Bind(vk::CommandBuffer cmd) const {};
-    
+    explicit Material(const std::string& name, VulkanContext* vkContext, Pipeline* pipeline); 
+    ~Material() override { Unload(); }
+
+    void SetTexture(uint32_t binding, Texture* tex);
+    void SetBaseColor(glm::vec4 color);
+
+    void UpdateDescriptorSet();
+    void Bind(vk::CommandBuffer cmd, vk::PipelineLayout layout) const {};
+
+    vk::DescriptorSet GetDescriptorSet() const { return *descriptorSet; }
 
 protected:
     bool DoLoad() override {return false;}

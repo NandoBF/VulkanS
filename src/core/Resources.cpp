@@ -9,6 +9,8 @@
 #include <string>
 #include <vulkan/vulkan.hpp>
 #include <vulkan/vulkan_enums.hpp>
+#include <vulkan/vulkan_handles.hpp>
+#include <vulkan/vulkan_structs.hpp>
 #include "glm/common.hpp"
 #include "glm/detail/qualifier.hpp"
 #include "glm/ext/matrix_transform.hpp"
@@ -547,6 +549,23 @@ void Mesh::Render(vk::CommandBuffer cmd) const {
 
 
 // ////////////////////////////////////////////////////////
+
+
+
+// Material Class
+
+
+
+Material::Material(const std::string& name, VulkanContext* vkC, Pipeline* pipeline) 
+    : Resource(name), vkContext(vkC), pipelineRef(pipeline){
+    
+    // Data, Albedo, Normal
+    textures.resize(2, nullptr); // resize to match  the shader (only have 1 for now)
+    
+}
+
+
+
 
 
 // Shader class

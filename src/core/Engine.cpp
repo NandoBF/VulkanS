@@ -19,8 +19,9 @@ void Engine::Init(){
     vkContext = std::make_unique<VulkanContext>();
     vkContext->Init(window);
 
-    glfwSetInputMode(window, GLFW_CURSOR, GLFW_CURSOR_DISABLED);
+    glfwSetInputMode(window, GLFW_CURSOR, GLFW_CURSOR_NORMAL);
     glfwSetCursorPosCallback(window, mouse_callback);
+    glfwSetMouseButtonCallback(window, mouse_button_callback);
 
     swapchain = std::make_unique<Swapchain>(vkContext.get(), window);
     pipeline = std::make_unique<Pipeline>(vkContext.get(), swapchain.get());
@@ -138,8 +139,26 @@ void Engine::ProcessInput(float deltaTime){
     cam->dirtyView = true;
 }
 
+void Engine::mouse_button_callback(GLFWwindow* window, int button, int action, int mods){
+    Engine* app = reinterpret_cast<Engine*>(glfwGetWindowUserPointer(window));
+    Camera* cam = app->GetScene()->GetActiveCamera().first->GetHandle();
+    if (button == GLFW_MOUSE_BUTTON_RIGHT) {
+        if(action == GLFW_PRESS){
+            glfwSetInputMode(window, GLFW_CURSOR, GLFW_CURSOR_DISABLED);
+            cam->canMove = true;           
+            app->firstMouse = true;
+        }
+        if(action == GLFW_RELEASE){
+            cam->canMove = false;
+            glfwSetInputMode(window, GLFW_CURSOR, GLFW_CURSOR_NORMAL);
+        }
+    }
+}
+
 void Engine::mouse_callback(GLFWwindow* window, double xposIn, double yposIn){
     Engine* app = reinterpret_cast<Engine*>(glfwGetWindowUserPointer(window));
+    Camera* cam = app->GetScene()->GetActiveCamera().first->GetHandle();
+    if (!cam->canMove) return;
 
     float xpos = static_cast<float>(xposIn);
     float ypos = static_cast<float>(yposIn);
@@ -155,7 +174,7 @@ void Engine::mouse_callback(GLFWwindow* window, double xposIn, double yposIn){
     app->lastX = xpos;
     app->lastY = ypos;
 
-    app->GetScene()->GetActiveCamera().first->GetHandle()->ProcessMouseMovement(xoffset, yoffset);
+    cam->ProcessMouseMovement(xoffset, yoffset);
 }
 
 

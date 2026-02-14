@@ -19,6 +19,8 @@ private:
 
     std::vector<Entity*> entities;
     std::vector<DebugEntity*> debugEntities;
+
+    Frustum GetActiveCameraFrustum();
 public:
 
     void GetRenderableObjects(std::vector<RenderObject>& outObjects);
