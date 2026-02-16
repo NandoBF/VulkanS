@@ -91,6 +91,45 @@ void MeshComponent::Render(vk::CommandBuffer cmd) {
     //material->Bind(cmd);
     mesh->Render(cmd);
 }
+
+
+BoundingBox MeshComponent::GetWorldAABB(const glm::mat4& model){
+    if(!dirtyBox) return worldAABB;
+
+
+    BoundingBox localBounds = mesh->GetBoundingBox();
+    glm::vec3 localCenter = (localBounds.min + localBounds.max) * 0.5f;
+    glm::vec3 localExtent = (localBounds.max - localBounds.min) * 0.5f;
+
+
+    // transform center to world space
+    glm::vec3 worldCenter = glm::vec3(model * glm::vec4(localCenter, 1.0f));
+
+    //transform extent
+
+    glm::vec3 worldExtent;
+    worldExtent.x = 
+        std::abs(model[0][0]) * localExtent.x +
+        std::abs(model[1][0]) * localExtent.y +
+        std::abs(model[2][0]) * localExtent.z;
+
+    worldExtent.y = 
+        std::abs(model[0][1]) * localExtent.x +
+        std::abs(model[1][1]) * localExtent.y +
+        std::abs(model[2][1]) * localExtent.z;
+
+    worldExtent.z = 
+        std::abs(model[0][2]) * localExtent.x +
+        std::abs(model[1][2]) * localExtent.y +
+        std::abs(model[2][2]) * localExtent.z;
+
+    this->worldAABB = {worldCenter - worldExtent, worldCenter + worldExtent};
+    dirtyBox = false;
+
+    return this->worldAABB;
+}
+
+
 // /////////////////////////////////////////
 
 // Entity class

@@ -3,6 +3,7 @@
 #include "glm/ext/matrix_float4x4.hpp"
 #include "glm/ext/matrix_transform.hpp"
 #include "glm/geometric.hpp"
+#include "glm/matrix.hpp"
 #include "glm/trigonometric.hpp"
 #include <cmath>
 #define GLM_FORCE_DEPTH_ZERO_TO_ONE
@@ -51,7 +52,6 @@ private:
     }
 
 public:
-    glm::vec3 Position;
     glm::vec3 Front;
     glm::vec3 Up;
     glm::vec3 Right;
@@ -68,16 +68,20 @@ public:
     float farPlane = 100.0f;
 
     glm::mat4 viewMatrix = glm::mat4(1.0f);
+    glm::mat4 invViewMatrix = glm::mat4(1.0f);
+
+    glm::mat4 projMatrix = glm::mat4(1.0f);
+    glm::mat4 invProjMatrix = glm::mat4(1.0f);
+
     bool dirtyView = true;
+    bool dirtyProj = true;
     bool canMove = false;
 
-    Camera(glm::vec3 position = glm::vec3(0.0f, 0.0f, 0.0f),
-           glm::vec3 up = glm::vec3(0.0f, 1.0f, 0.0f),
+    Camera(glm::vec3 up = glm::vec3(0.0f, 1.0f, 0.0f),
            float yaw = -90.0f, float pitch = 0.0f, float aspectRatio = 1.77f) 
            : Front(glm::vec3(0.0f, 0.0f, -1.0f)), MovementSpeed(2.5f), MouseSensitivity(0.1f),
             Zoom(45.0f), AspectRatio(aspectRatio) 
     {
-        Position = position;
         WorldUp = up;
         Yaw = yaw;
         Pitch = pitch;
@@ -88,31 +92,20 @@ public:
     glm::mat4 GetViewMatrix(glm::vec3 position) {
         if(dirtyView){
             viewMatrix = glm::lookAt(position, position + Front, Up);
+            invViewMatrix = glm::inverse(viewMatrix);
             dirtyView = false;
         } 
         return viewMatrix;
     }
 
-    glm::mat4 GetProjectionMatrix(float aspectRatio, float fov, float nearPlane, float farPlane) const {
+    glm::mat4 GetProjectionMatrix(float aspectRatio, float fov, float nearPlane, float farPlane) {
         // Right handed, Zero to one depth
-        glm::mat4 proj = glm::perspectiveRH_ZO(glm::radians(fov), aspectRatio, nearPlane, farPlane);
-        proj[1][1] *= -1;
-        return proj;
-    }
+        projMatrix = glm::perspectiveRH_ZO(glm::radians(fov), aspectRatio, nearPlane, farPlane);
+        projMatrix[1][1] *= -1;
 
-    void ProcessKeyboard(CameraMovement direction, float deltaTime){
-        float velocity = MovementSpeed * deltaTime;
-        switch (direction) {
-            case FORWARD: Position += Front * velocity; break;
-            case BACKWARD: Position -= Front * velocity; break;
-            case LEFT: Position -= Right * velocity; break;
-            case RIGHT: Position += Right * velocity; break;
-            case UP: Position += WorldUp * velocity; break;
-            case DOWN: Position -= WorldUp * velocity; break;
-            default:
-                break;
-        }
-        dirtyView = true;
+        invProjMatrix = glm::inverse(projMatrix);
+
+        return projMatrix;
     }
 
     void ProcessMouseMovement(float xoffset, float yoffset, bool constrainPitch = true){
@@ -185,5 +178,29 @@ public:
         return f;
 
     }
+
+
+    glm::vec3 CalculateRayDirection(double mouseX, double mouseY, int screenWidth, int screenHeight){
+        float x = (2.0f * mouseX) / screenWidth - 1.0f;
+        float y = 1.0f - (2.0f * mouseY) / screenHeight;
+        float z = 1.0f;
+
+        // Convert to clip space
+        glm::vec3 ray_nds = glm::vec3(x,y,z);
+        glm::vec4 ray_clip = glm::vec4(x, y, -1.0f, 1.0f);
+
+        // Converto to view space
+        glm::vec4 ray_eye = invProjMatrix * ray_clip;
+
+        // Z to -1 to point forward. W = 0.0f to treat it as a direction not point
+        ray_eye = glm::vec4(ray_eye.x, ray_eye.y, -1.0f, 0.0f);
+
+        // Convert to world space
+        glm::vec3 ray_wor = invViewMatrix * ray_eye;
+
+        ray_wor = glm::normalize(ray_wor);
+        return ray_wor;
+    }
+
 };
 

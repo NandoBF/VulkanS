@@ -3,6 +3,7 @@
 #include "Components.h"
 #include "Resources.h"
 #include "VulkanUtils.h"
+#include <limits>
 
 
 
@@ -24,8 +25,7 @@ void Scene::GetRenderableObjects(std::vector<RenderObject>& outObjects){
             glm::mat4 matrix = transComp->GetTransformMatrix();
 
             // Frustum Culling //
-            // NOTE: AABB Should probably be cached
-            BoundingBox aabb = vkUtils::CreateWorldAABB(mesh->GetBoundingBox(), matrix);
+            BoundingBox aabb = meshComp->GetWorldAABB(matrix);
 
             if(!vkUtils::IsAABBInFrustum(frustum, aabb)){
                 continue;
@@ -87,4 +87,37 @@ Frustum Scene::GetActiveCameraFrustum(){
     const auto viewMatrix = camPair.first->GetView(camPair.second->GetPosition());
     const auto projMatrix = camPair.first->GetProjection();
     return camPair.first->GetFrustum(viewMatrix, projMatrix);
+}
+
+
+Entity* Scene::CastRay(const glm::vec3& rayOrigin, const glm::vec3& rayDir){
+    Entity* closestEntity = nullptr;
+    float minDistance = std::numeric_limits<float>::max();
+
+    Ray ray;
+    ray.origin = rayOrigin;
+    ray.direction = rayDir;
+    ray.invDirection = 1.0f / rayDir;
+
+    for(auto& entity : entities) {
+        if(!entity->IsActive()) continue;
+
+        auto meshComp = entity->GetComponent<MeshComponent>();
+        auto transComp = entity->GetComponent<TransformComponent>();
+
+        if(meshComp && transComp){
+            const BoundingBox& aabb = meshComp->GetWorldAABB(transComp->GetTransformMatrix());
+
+            float t = 0.0f;
+
+            if(vkUtils::IntersectRayAABB(ray, aabb, t)){
+                if(t < minDistance) {
+                    minDistance = t;
+                    closestEntity = entity;
+                }
+            }
+        }
+    }
+
+    return closestEntity;
 }

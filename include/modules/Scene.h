@@ -29,5 +29,7 @@ public:
 
     void AddDebugObject(DebugEntity* debugEntity){debugEntities.push_back(debugEntity);}
 
+    Entity* CastRay(const glm::vec3& rayOrigin, const glm::vec3& rayDir);
+
     std::pair<CameraComponent*, TransformComponent*> GetActiveCamera();
 };

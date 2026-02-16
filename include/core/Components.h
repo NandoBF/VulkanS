@@ -93,6 +93,9 @@ private:
     Mesh* mesh          = nullptr;
     Material* material  = nullptr;
 
+    BoundingBox worldAABB;
+    bool dirtyBox = true; // TODO: Dont forget to update the dirty flag when moving
+
 public:
     MeshComponent(Mesh* m, Material* mat);
     void SetMesh(Mesh* m) { mesh = m; }
@@ -101,6 +104,9 @@ public:
     Mesh* GetMesh() const { return mesh; }
     Material* GetMaterial() const { return material; }
     void Render(vk::CommandBuffer cmd) override;
+
+    void MarkDirtyBox() { dirtyBox = true; }
+    BoundingBox GetWorldAABB(const glm::mat4& transformMatrix);
 };
 
 

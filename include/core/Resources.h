@@ -226,6 +226,7 @@ public:
     void CreateVertexBuffer(std::vector<Vertex> vertices);
     void CreateIndexBuffer(std::vector<uint32_t> indices);
 
+
 protected:
     bool DoLoad() override;
     bool DoUnload() override; 

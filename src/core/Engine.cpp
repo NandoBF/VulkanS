@@ -141,7 +141,9 @@ void Engine::ProcessInput(float deltaTime){
 
 void Engine::mouse_button_callback(GLFWwindow* window, int button, int action, int mods){
     Engine* app = reinterpret_cast<Engine*>(glfwGetWindowUserPointer(window));
-    Camera* cam = app->GetScene()->GetActiveCamera().first->GetHandle();
+    auto [camComp, transComp] = app->GetScene()->GetActiveCamera();
+    Camera* cam = camComp->GetHandle();
+
     if (button == GLFW_MOUSE_BUTTON_RIGHT) {
         if(action == GLFW_PRESS){
             glfwSetInputMode(window, GLFW_CURSOR, GLFW_CURSOR_DISABLED);
@@ -151,6 +153,24 @@ void Engine::mouse_button_callback(GLFWwindow* window, int button, int action, i
         if(action == GLFW_RELEASE){
             cam->canMove = false;
             glfwSetInputMode(window, GLFW_CURSOR, GLFW_CURSOR_NORMAL);
+        }
+    }
+
+    if(button == GLFW_MOUSE_BUTTON_LEFT && action == GLFW_PRESS){
+        double xpos, ypos;
+        glfwGetCursorPos(window, &xpos, &ypos);
+
+        int width, height;
+        glfwGetWindowSize(window, &width, &height);
+
+        glm::vec3 rayOrigin = transComp->GetPosition();
+        glm::vec3 rayDir = cam->CalculateRayDirection(xpos, ypos, width, height);
+
+        Entity* ent = app->GetScene()->CastRay(rayOrigin, rayDir);
+        if(ent){
+            std::cout << "Closes entity hit:" << ent->getName() << std::endl;
+        } else {
+            std::cout << "No entity hit! For cursor on pos:" << rayOrigin.x << " " << rayOrigin.y  << " " << rayOrigin.z << std::endl;
         }
     }
 }
