@@ -102,7 +102,7 @@ void Engine::InitWindow(){
 }
 
 Scene* Engine::CreateScene(){
-    scenes.emplace_back(std::make_unique<Scene>());
+    scenes.emplace_back(std::make_unique<Scene>(vkContext.get()));
 
     return scenes.back().get();
 }
@@ -116,7 +116,6 @@ Scene* Engine::GetScene(){
 
 
 
-// TODO: This needs to be removed. Inputs will be handled by an inputComponent
 void Engine::ProcessInput(float deltaTime){
     if(glfwGetKey(window, GLFW_KEY_ESCAPE) == GLFW_PRESS)
         glfwSetWindowShouldClose(window, true);
@@ -166,7 +165,7 @@ void Engine::mouse_button_callback(GLFWwindow* window, int button, int action, i
         glm::vec3 rayOrigin = cam->invViewMatrix[3];
         glm::vec3 rayDir = cam->CalculateRayDirection(xpos, ypos, width, height);
 
-        Entity* ent = app->GetScene()->CastRay(rayOrigin, rayDir, app->vkContext.get());
+        Entity* ent = app->GetScene()->CastRay(rayOrigin, rayDir);
         if(ent){
             std::cout << "Closes entity hit:" << ent->getName() << std::endl;
         } else {

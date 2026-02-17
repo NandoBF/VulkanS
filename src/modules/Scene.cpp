@@ -104,7 +104,7 @@ Frustum Scene::GetActiveCameraFrustum(){
 }
 
 
-Entity* Scene::CastRay(const glm::vec3& rayOrigin, const glm::vec3& rayDir, VulkanContext* vkC){
+Entity* Scene::CastRay(const glm::vec3& rayOrigin, const glm::vec3& rayDir){
     Entity* closestEntity = nullptr;
     float minDistance = std::numeric_limits<float>::max();
 
@@ -112,24 +112,13 @@ Entity* Scene::CastRay(const glm::vec3& rayOrigin, const glm::vec3& rayDir, Vulk
     ray.origin = rayOrigin;
     ray.direction = rayDir;
     ray.invDirection = 1.0f / rayDir;
-    DebugEntity* ray_entity = new DebugEntity("ray", GetActiveCameraEntity()); 
-    auto transComp = GetActiveCamera().second;
-    ray_entity->AddComponent<TransformComponent>(glm::vec3(0.0f, 0.0f, 0.0f), glm::quat(0.0f, 0.0f, 0.0f, 0.0f), glm::vec3(1.0f));
+    //DebugEntity* ray_entity = new DebugEntity("ray", GetActiveCameraEntity()); 
+    //auto transComp = GetActiveCamera().second;
 
-    glm::vec3 color = {1.0f, 1.0f, 1.0f};
-    glm::vec3 ray_end = rayOrigin + (rayDir * 100.0f);
-    std::vector<Vertex> ray_v = { 
-        {rayOrigin, color, glm::vec3{0.0f, 1.0f, 0.0f}, {0,0}},
-        {ray_end, color, glm::vec3{0.0f, 1.0f, 0.0f}, {0,1}}
-    };
+    debugRays.push_back(ray);
+    //AddDebugRay(ray);
 
-    std::vector<uint32_t> ray_i = {0,1};
-    Mesh* rayMesh = new Mesh("ray", vkC);
-    rayMesh->CreateVertexBuffer(ray_v);
-    rayMesh->CreateIndexBuffer(ray_i);
-    ray_entity->AddComponent<MeshComponent>(rayMesh, nullptr);
-
-    debugEntities.push_back(ray_entity);
+    //debugEntities.push_back(ray_entity);
     for(auto& entity : entities) {
         if(!entity->IsActive()) continue;
 
@@ -151,4 +140,37 @@ Entity* Scene::CastRay(const glm::vec3& rayOrigin, const glm::vec3& rayDir, Vulk
     }
 
     return closestEntity;
+}
+
+void Scene::AddDebugRay(Ray ray){
+    debugRays.push_back(ray);
+
+    //lineBatcher->DrawRay(rayOrigin, rayDir, 100.0f, glm::vec3{1.0f});
+
+    // DebugEntity* ray_entity = new DebugEntity("ray", GetActiveCameraEntity()); 
+    // auto transComp = GetActiveCamera().second;
+    // ray_entity->AddComponent<TransformComponent>(glm::vec3(0.0f, 0.0f, 0.0f), glm::quat(0.0f, 0.0f, 0.0f, 0.0f), glm::vec3(1.0f));
+    //
+    // glm::vec3 color = {1.0f, 1.0f, 1.0f};
+    // glm::vec3 ray_end = rayOrigin + (rayDir * 100.0f);
+    // std::vector<Vertex> ray_v = { 
+    //     {rayOrigin, color, glm::vec3{0.0f, 1.0f, 0.0f}, {0,0}},
+    //     {ray_end, color, glm::vec3{0.0f, 1.0f, 0.0f}, {0,1}}
+    // };
+    //
+    // std::vector<uint32_t> ray_i = {0,1};
+    // Mesh* rayMesh = new Mesh("ray", vkContext);
+    // rayMesh->CreateVertexBuffer(ray_v);
+    // rayMesh->CreateIndexBuffer(ray_i);
+    // ray_entity->AddComponent<MeshComponent>(rayMesh, nullptr);
+}
+
+void Scene::FlushLines(vk::CommandBuffer cmd){
+    for (Ray r : debugRays) {
+        lineBatcher->DrawRay(r.origin, r.direction, 100.0f, glm::vec3(1.0f));
+    }
+
+    glm::mat4 identityModel = glm::mat4(1.0f); // So it does not use the last transformationMatrix
+
+    lineBatcher->Flush(cmd);
 }

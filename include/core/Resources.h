@@ -3,6 +3,7 @@
 #include "core/Pipeline.h"
 #include <utility>
 #include <vulkan/vulkan_core.h>
+#include <vulkan/vulkan_handles.hpp>
 #include <vulkan/vulkan_raii.hpp>
 #define GLM_FORCE_DEPTH_ZERO_TO_ONE
 #include <glm/glm.hpp>
@@ -27,6 +28,12 @@ struct Vertex {
     bool operator==(const Vertex& other) const {
         return pos == other.pos && color == other.color && texCoord == other.texCoord;
     }
+};
+
+
+struct LineVertex {
+    glm::vec3 pos;
+    glm::vec3 color;
 };
 
 
@@ -230,6 +237,43 @@ public:
 protected:
     bool DoLoad() override;
     bool DoUnload() override; 
+};
+
+
+
+// NOTE: This is only for debugging now so I will not be bothered with double buffering
+class DynamicMesh : public Resource {
+private:
+    VulkanContext* vkContext;
+    vk::raii::Buffer vertexBuffer = nullptr;
+    vk::raii::DeviceMemory vertexMemory = nullptr;
+    size_t maxVertexCount       = 0;
+    size_t currentVertexCount   = 0;
+    size_t vertexStride;
+
+    void* mappedData = nullptr;
+
+    void CreateBuffers();
+
+public:
+
+    DynamicMesh(const std::string& id, VulkanContext* vkC, size_t maxVertices, size_t stride)
+    : Resource(id), vkContext(vkC), maxVertexCount(maxVertices), vertexStride(stride)
+    { CreateBuffers(); }
+
+    ~DynamicMesh(){
+        if(*vertexMemory && mappedData){
+            vertexMemory.unmapMemory();
+        }
+    } 
+
+    void UpdateBuffer(const void* data, size_t sizeBytes, size_t count);
+    
+    void Render(vk::CommandBuffer cmd);
+
+protected:
+    bool DoLoad() override { return false; }
+    bool DoUnload() override { return false; }
 };
 
 

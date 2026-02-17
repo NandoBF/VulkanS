@@ -100,7 +100,7 @@ void Renderer::Draw(GLFWwindow* window, RenderStats& renderStats, const ScenesVe
 
     commandBuffers[currentFrame].reset();
 
-    RecordCommandBuffer(renderQueue, renderQueueDebug, renderStats);
+    RecordCommandBuffer(renderQueue, renderQueueDebug, renderStats, scenes[0].get());
 
     vk::PipelineStageFlags waitDestinationStageMask(vk::PipelineStageFlagBits::eColorAttachmentOutput);
 
@@ -247,7 +247,7 @@ void Renderer::CreateSyncObjects(){
 
 
 
-void Renderer::RecordCommandBuffer(std::vector<RenderObject> renderables, std::vector<RenderObject> renderablesDebug, RenderStats& renderStats){
+void Renderer::RecordCommandBuffer(std::vector<RenderObject> renderables, std::vector<RenderObject> renderablesDebug, RenderStats& renderStats, Scene* scene){
 
     auto &commandBuffer = commandBuffers[currentFrame];
 
@@ -371,7 +371,16 @@ void Renderer::RecordCommandBuffer(std::vector<RenderObject> renderables, std::v
 
             commandBuffer.drawIndexed(r.indexCount, 1, r.firstIndex, 0, 0);
         }
+
     }
+
+    // Reset the transform matrix
+    glm::mat4 identityModel = glm::mat4(1.0f);
+    const uint8_t* dataPtr = reinterpret_cast<const uint8_t*>(&identityModel);
+    vk::ArrayProxy<const uint8_t> proxy(sizeof(glm::mat4), dataPtr); 
+    commandBuffer.pushConstants(*pipeline->pipelineLayout, vk::ShaderStageFlagBits::eVertex, 0, proxy);
+
+    scene->FlushLines(commandBuffer);
 
     if(debugOverlay){
         debugOverlay->NewFrame();

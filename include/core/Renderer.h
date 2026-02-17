@@ -61,7 +61,7 @@ private:
     void CreateCommandBuffers();
     void CreateSyncObjects();
 
-    void RecordCommandBuffer(std::vector<RenderObject> renderables, std::vector<RenderObject> renderablesDebug, RenderStats& renderStats);
+    void RecordCommandBuffer(std::vector<RenderObject> renderables, std::vector<RenderObject> renderablesDebug, RenderStats& renderStats, Scene* scene);
     void UpdateUniformBuffer(uint32_t currentImage, glm::mat4 camView, glm::mat4 camProj);
 
     void CreateFallbackTexture();

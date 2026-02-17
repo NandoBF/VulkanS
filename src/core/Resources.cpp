@@ -552,6 +552,52 @@ void Mesh::Render(vk::CommandBuffer cmd) const {
 
 
 
+// DynamicMesh class
+
+
+void DynamicMesh::UpdateBuffer(const void* data, size_t sizeBytes, size_t count){
+    if(count == 0) return;
+
+    size_t actualSize = std::min(sizeBytes, maxVertexCount * vertexStride);
+
+    memcpy(mappedData, data, actualSize);
+
+    currentVertexCount = static_cast<uint32_t>(count);
+}
+
+
+void DynamicMesh::Render(vk::CommandBuffer cmd){
+    if(currentVertexCount == 0) return;
+
+    vk::DeviceSize offsets[] = {0};
+    cmd.bindVertexBuffers(0, 1, &*vertexBuffer, offsets);
+    cmd.draw(currentVertexCount, 1, 0, 0);
+}
+
+
+void DynamicMesh::CreateBuffers(){
+    vk::DeviceSize bufferSize = maxVertexCount * vertexStride;
+
+    vk::BufferCreateInfo bufferInfo({}, bufferSize, vk::BufferUsageFlagBits::eVertexBuffer, vk::SharingMode::eExclusive);
+    vertexBuffer = vk::raii::Buffer(vkContext->device, bufferInfo);
+
+
+    vk::MemoryRequirements memReqs = vertexBuffer.getMemoryRequirements();
+    uint32_t memTypeIndex = vkContext->findMemoryType(memReqs.memoryTypeBits, vk::MemoryPropertyFlagBits::eHostVisible | vk::MemoryPropertyFlagBits::eHostCoherent);
+
+    vk::MemoryAllocateInfo allocInfo(memReqs.size, memTypeIndex);
+    vertexMemory = vk::raii::DeviceMemory(vkContext->device, allocInfo);
+
+    vertexBuffer.bindMemory(vertexMemory, 0);
+    mappedData = vertexMemory.mapMemory(0, bufferSize);
+}
+
+
+
+// ///////////////
+
+
+
 // Material Class
 
 
