@@ -182,7 +182,7 @@ public:
 
     glm::vec3 CalculateRayDirection(double mouseX, double mouseY, int screenWidth, int screenHeight){
         float x = (2.0f * mouseX) / screenWidth - 1.0f;
-        float y = 1.0f - (2.0f * mouseY) / screenHeight;
+        float y = (2.0f * mouseY) / screenHeight - 1.0f;
         float z = 1.0f;
 
         // Convert to clip space

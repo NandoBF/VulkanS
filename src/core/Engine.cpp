@@ -163,10 +163,10 @@ void Engine::mouse_button_callback(GLFWwindow* window, int button, int action, i
         int width, height;
         glfwGetWindowSize(window, &width, &height);
 
-        glm::vec3 rayOrigin = transComp->GetPosition();
+        glm::vec3 rayOrigin = cam->invViewMatrix[3];
         glm::vec3 rayDir = cam->CalculateRayDirection(xpos, ypos, width, height);
 
-        Entity* ent = app->GetScene()->CastRay(rayOrigin, rayDir);
+        Entity* ent = app->GetScene()->CastRay(rayOrigin, rayDir, app->vkContext.get());
         if(ent){
             std::cout << "Closes entity hit:" << ent->getName() << std::endl;
         } else {

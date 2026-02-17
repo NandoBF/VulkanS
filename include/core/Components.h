@@ -74,6 +74,9 @@ public:
 
     TransformComponent(glm::vec3 pos, glm::quat rot, glm::vec3 s) 
     : position(pos), rotation(rot), scale(s) {}
+
+    TransformComponent(glm::vec3 pos)
+    : position(pos){}
     TransformComponent(){}
     void SetPosition(const glm::vec3& pos);
     void SetRotation(const glm::quat& rot);

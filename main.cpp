@@ -36,6 +36,12 @@ int main(void) {
                                                 glm::vec3(1, 1, 1));
 
             mainScene->AddObject(carEntity);
+            DebugEntity* carDebug = new DebugEntity("car_" + std::to_string(i) + "_aabb", carEntity);
+            carDebug->AddComponent<MeshComponent>(carEntity->GetComponent<MeshComponent>()->GetMesh()->GetBoundingBoxMesh(), nullptr);
+
+            carDebug->TrackParentComponent<TransformComponent>();
+
+            mainScene->AddDebugObject(carDebug);
             entities[i] = carEntity;
         }
         Entity* camEntity = new Entity("cam");

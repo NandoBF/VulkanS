@@ -2,6 +2,7 @@
 #include "Camera.h"
 #include "Components.h"
 #include "Resources.h"
+#include "VulkanContext.h"
 #include "VulkanUtils.h"
 #include <limits>
 
@@ -57,6 +58,7 @@ void Scene::GetRenderableDebugObjects(std::vector<RenderObject>& outObjects){
         if(!e->IsActive()) continue;
         auto meshComp = e->GetComponent<MeshComponent>();
         auto transComp = e->GetTrackedComponent<TransformComponent>();
+        if(!transComp) transComp = e->GetComponent<TransformComponent>(); // if its not tracking the parents transform then it needs to have its own
         if(!meshComp || !transComp) continue;
 
         Mesh* mesh = meshComp->GetMesh();
@@ -82,6 +84,18 @@ std::pair<CameraComponent*, TransformComponent*> Scene::GetActiveCamera(){
     return { nullptr, nullptr };
 }
 
+
+Entity* Scene::GetActiveCameraEntity(){
+    for(auto& entity : entities){
+        auto cam = entity->GetComponent<CameraComponent>();
+        if(cam){
+            if(cam->IsPrimary()) return entity;
+        }
+    }
+    return nullptr;
+}
+
+
 Frustum Scene::GetActiveCameraFrustum(){
     const auto camPair = GetActiveCamera();
     const auto viewMatrix = camPair.first->GetView(camPair.second->GetPosition());
@@ -90,7 +104,7 @@ Frustum Scene::GetActiveCameraFrustum(){
 }
 
 
-Entity* Scene::CastRay(const glm::vec3& rayOrigin, const glm::vec3& rayDir){
+Entity* Scene::CastRay(const glm::vec3& rayOrigin, const glm::vec3& rayDir, VulkanContext* vkC){
     Entity* closestEntity = nullptr;
     float minDistance = std::numeric_limits<float>::max();
 
@@ -98,7 +112,24 @@ Entity* Scene::CastRay(const glm::vec3& rayOrigin, const glm::vec3& rayDir){
     ray.origin = rayOrigin;
     ray.direction = rayDir;
     ray.invDirection = 1.0f / rayDir;
+    DebugEntity* ray_entity = new DebugEntity("ray", GetActiveCameraEntity()); 
+    auto transComp = GetActiveCamera().second;
+    ray_entity->AddComponent<TransformComponent>(glm::vec3(0.0f, 0.0f, 0.0f), glm::quat(0.0f, 0.0f, 0.0f, 0.0f), glm::vec3(1.0f));
 
+    glm::vec3 color = {1.0f, 1.0f, 1.0f};
+    glm::vec3 ray_end = rayOrigin + (rayDir * 100.0f);
+    std::vector<Vertex> ray_v = { 
+        {rayOrigin, color, glm::vec3{0.0f, 1.0f, 0.0f}, {0,0}},
+        {ray_end, color, glm::vec3{0.0f, 1.0f, 0.0f}, {0,1}}
+    };
+
+    std::vector<uint32_t> ray_i = {0,1};
+    Mesh* rayMesh = new Mesh("ray", vkC);
+    rayMesh->CreateVertexBuffer(ray_v);
+    rayMesh->CreateIndexBuffer(ray_i);
+    ray_entity->AddComponent<MeshComponent>(rayMesh, nullptr);
+
+    debugEntities.push_back(ray_entity);
     for(auto& entity : entities) {
         if(!entity->IsActive()) continue;
 

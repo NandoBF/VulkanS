@@ -1,5 +1,6 @@
 #pragma once
 #include "Components.h"
+#include "VulkanContext.h"
 #include "core/Resources.h"
 #include "glm/fwd.hpp"
 
@@ -29,7 +30,8 @@ public:
 
     void AddDebugObject(DebugEntity* debugEntity){debugEntities.push_back(debugEntity);}
 
-    Entity* CastRay(const glm::vec3& rayOrigin, const glm::vec3& rayDir);
+    Entity* CastRay(const glm::vec3& rayOrigin, const glm::vec3& rayDir, VulkanContext* vkC);
 
     std::pair<CameraComponent*, TransformComponent*> GetActiveCamera();
+    Entity* GetActiveCameraEntity();
 };
