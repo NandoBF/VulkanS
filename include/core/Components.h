@@ -174,6 +174,8 @@ public:
     template<typename T>
     bool RemoveComponent();
 
+    std::unordered_map<size_t, Component*> GetAllComponents() { return componentMap; }
+
 };
 
 

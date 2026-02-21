@@ -130,7 +130,10 @@ void DebugOverlay::DrawEntityEditor(Entity* entity){
 
         ImGui::Separator();
 
-        inspector->DrawComponentUI(entity->GetComponent<TransformComponent>());
+        const auto& components = entity->GetAllComponents();
+        for(const auto& [typeID, baseComponent] : entity->GetAllComponents()){
+            inspector->DrawComponentUI(typeID, baseComponent);
+        }
 
         // if (ImGui::IsMousePosValid()) {
         //      ImGui::Text("Mouse: (%.1f, %.1f)", ImGui::GetIO().MousePos.x, ImGui::GetIO().MousePos.y);
@@ -238,7 +241,7 @@ void DebugOverlay::Cleanup(){
 
 void DebugOverlay::InitInspector(){
 
-    inspector->RegisterComponent<TransformComponent>([](TransformComponent& transform){
+    inspector->RegisterComponent<TransformComponent>("Transform", [](TransformComponent& transform){
         ImGui::DragFloat3("Position", &transform.position.x, 0.1f);
 
         // convert quaternion to euler
@@ -248,5 +251,9 @@ void DebugOverlay::InitInspector(){
         }
 
         ImGui::DragFloat3("Scale", &transform.scale.x, 0.1f);
+    });
+
+    
+    inspector->RegisterComponent<MeshComponent>("Mesh", [](MeshComponent& meshComp){
     });
 }

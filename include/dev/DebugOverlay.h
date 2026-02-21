@@ -49,27 +49,30 @@ public:
 
 class Inspector {
 private:
-    using DrawFunction = std::function<void(void*)>;
+    using DrawFunction = std::function<void(Component*)>;
 
-    std::unordered_map<std::type_index, DrawFunction> m_DrawFunctions;
+    std::unordered_map<size_t, DrawFunction> m_DrawFunctions;
+    std::unordered_map<size_t, std::string> m_ComponentNames;
 
 public:
 
     template<typename T>
-    void RegisterComponent(std::function<void(T&)> drawFunc){
-        m_DrawFunctions[typeid(T)] = [drawFunc](void* compPtr){
+    void RegisterComponent(const std::string& name, std::function<void(T&)> drawFunc){
+       size_t typeID = Component::GetTypeID<T>(); 
+        m_ComponentNames[typeID] = name;
+        m_DrawFunctions[typeID] = [drawFunc](Component* compPtr){
             drawFunc(*static_cast<T*>(compPtr));
         };
     }
 
 
     template<typename T>
-    void DrawComponentUI(T* component){
+    void DrawComponentUI(size_t typeID, T* component){
         if(!component) return;
         
-        auto it = m_DrawFunctions.find(typeid(T));
+        auto it = m_DrawFunctions.find(typeID);
         if(it != m_DrawFunctions.end()){
-            if(ImGui::CollapsingHeader(typeid(T).name(), ImGuiTreeNodeFlags_DefaultOpen)){
+            if(ImGui::CollapsingHeader(m_ComponentNames[typeID].c_str(), ImGuiTreeNodeFlags_DefaultOpen)){
                 it->second(component);
             }
         } else {
