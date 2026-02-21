@@ -25,6 +25,7 @@ private:
     std::vector<Entity*> entities;
     std::vector<DebugEntity*> debugEntities;
     std::unique_ptr<LineBatcher> lineBatcher;
+    Entity* selectedEntity = nullptr;
 
     std::vector<Ray> debugRays;
 
@@ -42,6 +43,7 @@ public:
 
     std::pair<CameraComponent*, TransformComponent*> GetActiveCamera();
     Entity* GetActiveCameraEntity();
+    Entity* GetSelectedEntity(){ return selectedEntity; }
 
     void AddDebugRay(Ray ray);
 

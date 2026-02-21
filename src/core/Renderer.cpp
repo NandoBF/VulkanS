@@ -385,6 +385,7 @@ void Renderer::RecordCommandBuffer(std::vector<RenderObject> renderables, std::v
     if(debugOverlay){
         debugOverlay->NewFrame();
         debugOverlay->DrawFPSCounter(renderStats);
+        debugOverlay->DrawEntityEditor(scene->GetSelectedEntity());
         debugOverlay->Render(commandBuffer);
     }
 

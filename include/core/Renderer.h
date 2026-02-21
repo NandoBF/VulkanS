@@ -51,7 +51,6 @@ private:
     Texture* whiteTexture; // Fallback Texture
 
     vk::raii::DescriptorSet whiteTextureDescriptorSet = nullptr;
-    DebugOverlay* debugOverlay = nullptr;
 
     void CreateDescriptorPool();
 
@@ -75,6 +74,7 @@ private:
     vk::DescriptorSet GetDescriptorSetForTexture(Texture* texture);
 
 public:
+    DebugOverlay* debugOverlay = nullptr;
     bool frameBufferResized = false;
 
     Renderer(VulkanContext* vkC, Swapchain* sc, Pipeline* pipeline, Pipeline* debugPipeline);

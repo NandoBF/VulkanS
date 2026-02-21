@@ -1,17 +1,19 @@
 #include "dev/DebugOverlay.h"
+#include "Components.h"
 #include "GLFW/glfw3.h"
 #include "VulkanContext.h"
 #include "imgui.h"
 #include "imgui_impl_glfw.h"
 #include "imgui_impl_vulkan.h"
 #include "modules/RenderTypes.h"
-#include <iostream>
-#include <iterator>
 #include <vulkan/vulkan.hpp>
 #include <vulkan/vulkan_core.h>
 #include <vulkan/vulkan_enums.hpp>
 #include <vulkan/vulkan_raii.hpp>
 
+const ImVec4 COLOR_GREEN = {.0, 1., .0, 1.};
+const ImVec4 COLOR_RED = {1., .0, .0, 1.};
+const ImVec4 COLOR_BLUE = {.0, .0, .1, 1.};
 
 DebugOverlay::DebugOverlay(VulkanContext* vkC, GLFWwindow* window, Swapchain* swapchain)
 : vkContext(vkC), window(window), swapchain(swapchain){
@@ -77,6 +79,7 @@ DebugOverlay::DebugOverlay(VulkanContext* vkC, GLFWwindow* window, Swapchain* sw
 
     ImVec4 clear_color = ImVec4(0.45f, 0.55f, 0.60f, 1.00f);
 
+    InitInspector();
 }
 
 void DebugOverlay::NewFrame(){
@@ -93,6 +96,49 @@ void DebugOverlay::NewFrame(){
     ImGui::NewFrame();
 }
 
+
+void DebugOverlay::DrawEntityEditor(Entity* entity){
+    if(entity == nullptr) return;
+
+    ImGuiWindowFlags window_flags = 
+        ImGuiWindowFlags_NoDecoration |
+        ImGuiWindowFlags_AlwaysAutoResize |
+        ImGuiWindowFlags_NoSavedSettings |
+        ImGuiWindowFlags_NoFocusOnAppearing |
+        ImGuiWindowFlags_NoNav;
+    const float PAD = 10.0f;
+    const ImGuiViewport* viewport = ImGui::GetMainViewport();
+    ImVec2 work_pos = viewport->WorkPos;
+    ImVec2 work_size = viewport->WorkSize;
+    ImVec2 window_pos, window_pos_pivot;
+
+    window_pos.x = 250 + PAD;
+    window_pos.y = PAD;
+    window_pos_pivot.x = 1.0f;
+    window_pos_pivot.y = 0.0f;
+
+    ImGui::SetNextWindowPos(window_pos, ImGuiCond_Always, window_pos_pivot);
+    ImGui::SetNextWindowSize(ImVec2(250, 0), ImGuiCond_Always);
+    ImGui::SetNextWindowBgAlpha(0.35f); // Transparent background
+    //
+    if (ImGui::Begin("EntityDisplay", nullptr, window_flags)) {
+
+        ImGui::Text("Entity: ");
+        ImGui::SameLine();
+        ImGui::TextColored(COLOR_GREEN, "%s", entity->getName().c_str());
+        
+
+        ImGui::Separator();
+
+        inspector->DrawComponentUI(entity->GetComponent<TransformComponent>());
+
+        // if (ImGui::IsMousePosValid()) {
+        //      ImGui::Text("Mouse: (%.1f, %.1f)", ImGui::GetIO().MousePos.x, ImGui::GetIO().MousePos.y);
+        // }
+    }
+    ImGui::End();
+
+}
 
 void DebugOverlay::DrawFPSCounter(RenderStats renderStats){
     frameTimeSum += renderStats.deltaTime;
@@ -183,4 +229,24 @@ void DebugOverlay::Cleanup(){
     ImGui_ImplGlfw_Shutdown();
 
     ImGui::DestroyContext();
+}
+
+
+
+
+
+
+void DebugOverlay::InitInspector(){
+
+    inspector->RegisterComponent<TransformComponent>([](TransformComponent& transform){
+        ImGui::DragFloat3("Position", &transform.position.x, 0.1f);
+
+        // convert quaternion to euler
+        glm::vec3 euler = glm::degrees(glm::eulerAngles(transform.rotation));
+        if(ImGui::DragFloat3("Rotation", &euler.x, 0.1f)){
+            transform.rotation = glm::quat(glm::radians(euler));
+        }
+
+        ImGui::DragFloat3("Scale", &transform.scale.x, 0.1f);
+    });
 }

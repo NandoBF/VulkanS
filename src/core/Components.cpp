@@ -57,16 +57,15 @@ void TransformComponent::SetScale(const glm::vec3& s) {
 }
 
 
+// NOTE: Static entities should cache this
 glm::mat4 TransformComponent::GetTransformMatrix() {
-    if(transformDirty){
-        //std::cout << "Dirty matrix! Recalculating" << '\n'; 
-        glm::mat4 translationM  = glm::translate(glm::mat4(1.0f), position);
-        glm::mat4 rotationM     = glm::mat4_cast(rotation);
-        glm::mat4 scaleM        = glm::scale(glm::mat4(1.0f), scale);
+    //std::cout << "Dirty matrix! Recalculating" << '\n'; 
+    glm::mat4 translationM  = glm::translate(glm::mat4(1.0f), position);
+    glm::mat4 rotationM     = glm::mat4_cast(rotation);
+    glm::mat4 scaleM        = glm::scale(glm::mat4(1.0f), scale);
 
-        transformMatrix = translationM * rotationM * scaleM;
-        transformDirty = false;
-    }
+    transformMatrix = translationM * rotationM * scaleM;
+    transformDirty = false;
     return transformMatrix;
 }
 // ////////////////////
@@ -92,9 +91,9 @@ void MeshComponent::Render(vk::CommandBuffer cmd) {
     mesh->Render(cmd);
 }
 
-
+// NOTE: As before this should be cached if the entity is static, dynamic entities may not need this
 BoundingBox MeshComponent::GetWorldAABB(const glm::mat4& model){
-    if(!dirtyBox) return worldAABB;
+    //if(!dirtyBox) return worldAABB;
 
 
     BoundingBox localBounds = mesh->GetBoundingBox();

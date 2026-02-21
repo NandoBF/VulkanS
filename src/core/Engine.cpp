@@ -1,6 +1,7 @@
 #include "Engine.h"
 #include "Camera.h"
 #include "Components.h"
+#include "DebugOverlay.h"
 #include "GLFW/glfw3.h"
 #include "core/Resources.h"
 #include <iostream>
@@ -156,6 +157,7 @@ void Engine::mouse_button_callback(GLFWwindow* window, int button, int action, i
     }
 
     if(button == GLFW_MOUSE_BUTTON_LEFT && action == GLFW_PRESS){
+        if(app->renderer->debugOverlay->IsMouseOverWindow()) return;
         double xpos, ypos;
         glfwGetCursorPos(window, &xpos, &ypos);
 
@@ -166,11 +168,11 @@ void Engine::mouse_button_callback(GLFWwindow* window, int button, int action, i
         glm::vec3 rayDir = cam->CalculateRayDirection(xpos, ypos, width, height);
 
         Entity* ent = app->GetScene()->CastRay(rayOrigin, rayDir);
-        if(ent){
-            std::cout << "Closes entity hit:" << ent->getName() << std::endl;
-        } else {
-            std::cout << "No entity hit! For cursor on pos:" << rayOrigin.x << " " << rayOrigin.y  << " " << rayOrigin.z << std::endl;
-        }
+        // if(ent){
+        //     std::cout << "Closes entity hit:" << ent->getName() << std::endl;
+        // } else {
+        //     std::cout << "No entity hit! For cursor on pos:" << rayOrigin.x << " " << rayOrigin.y  << " " << rayOrigin.z << std::endl;
+        // }
     }
 }
 

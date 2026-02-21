@@ -135,6 +135,7 @@ Entity* Scene::CastRay(const glm::vec3& rayOrigin, const glm::vec3& rayDir){
         }
     }
 
+    selectedEntity = closestEntity;
     return closestEntity;
 }
 
