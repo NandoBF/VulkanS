@@ -3,11 +3,11 @@
 #include "core/Swapchain.h"
 #include "modules/RenderTypes.h"
 #include "core/Components.h"
+#include "modules/Scene.h"
 #include <imgui.h>
 #include <imgui_impl_glfw.h>
 #include <imgui_impl_vulkan.h>
 #include <memory>
-#include <typeindex>
 #include <unordered_map>
 #include <functional>
 #include <vulkan/vulkan_handles.hpp>
@@ -44,6 +44,7 @@ public:
 
     void DrawFPSCounter(RenderStats renderStats);
     void DrawEntityEditor(Entity* entity);
+    void DrawSceneEntities(Scene* scene);
 
 };
 

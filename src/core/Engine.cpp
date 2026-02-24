@@ -144,7 +144,7 @@ void Engine::mouse_button_callback(GLFWwindow* window, int button, int action, i
     auto [camComp, transComp] = app->GetScene()->GetActiveCamera();
     Camera* cam = camComp->GetHandle();
 
-    if (button == GLFW_MOUSE_BUTTON_RIGHT) {
+    if (button == GLFW_MOUSE_BUTTON_MIDDLE) {
         if(action == GLFW_PRESS){
             glfwSetInputMode(window, GLFW_CURSOR, GLFW_CURSOR_DISABLED);
             cam->canMove = true;           

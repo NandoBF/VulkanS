@@ -11,6 +11,13 @@
 #include <vulkan/vulkan_enums.hpp>
 #include <vulkan/vulkan_raii.hpp>
 
+
+// TODO: View all entities in scene
+// TODO: Load and Save Scene from/to memory
+// TODO: Add components to entity from UI
+
+
+
 const ImVec4 COLOR_GREEN = {.0, 1., .0, 1.};
 const ImVec4 COLOR_RED = {1., .0, .0, 1.};
 const ImVec4 COLOR_BLUE = {.0, .0, .1, 1.};
@@ -96,6 +103,45 @@ void DebugOverlay::NewFrame(){
     ImGui::NewFrame();
 }
 
+void DebugOverlay::DrawSceneEntities(Scene* scene){
+    if(scene == nullptr) return;
+
+    ImGuiWindowFlags window_flags = 
+        ImGuiWindowFlags_NoDecoration |
+        ImGuiWindowFlags_AlwaysAutoResize |
+        ImGuiWindowFlags_NoSavedSettings |
+        ImGuiWindowFlags_NoFocusOnAppearing | 
+        ImGuiWindowFlags_NoNav;
+
+    const float PAD = 10.0f;
+    const ImGuiViewport* viewport = ImGui::GetMainViewport();
+    ImVec2 work_pos = viewport->WorkPos;
+    ImVec2 work_size = viewport->WorkSize;
+    ImVec2 window_pos, window_pos_pivot;
+
+    window_pos.x = 350 + PAD;
+    window_pos.y = work_size.y / 2;
+    window_pos_pivot.x = 1.0f;
+    window_pos_pivot.y = 0.0f;
+
+    ImGui::SetNextWindowPos(window_pos, ImGuiCond_Always, window_pos_pivot);
+    ImGui::SetNextWindowSize(ImVec2(350, 0), ImGuiCond_Always);
+    ImGui::SetNextWindowBgAlpha(0.35f); // Transparent background
+
+    const std::vector<Entity*> sceneEntities = scene->GetEntities();
+
+    if (ImGui::Begin("Scene Entities", nullptr, window_flags)) {
+        int i = 0;
+        for(auto& entity : sceneEntities){
+            bool clicked = ImGui::Button(entity->getName().c_str());
+            if(clicked) scene->SelectEntity(entity);
+        }
+        ImGui::Separator();
+
+    }
+    ImGui::End();
+
+}
 
 void DebugOverlay::DrawEntityEditor(Entity* entity){
     if(entity == nullptr) return;
@@ -112,13 +158,13 @@ void DebugOverlay::DrawEntityEditor(Entity* entity){
     ImVec2 work_size = viewport->WorkSize;
     ImVec2 window_pos, window_pos_pivot;
 
-    window_pos.x = 250 + PAD;
+    window_pos.x = 350 + PAD;
     window_pos.y = PAD;
     window_pos_pivot.x = 1.0f;
     window_pos_pivot.y = 0.0f;
 
     ImGui::SetNextWindowPos(window_pos, ImGuiCond_Always, window_pos_pivot);
-    ImGui::SetNextWindowSize(ImVec2(250, 0), ImGuiCond_Always);
+    ImGui::SetNextWindowSize(ImVec2(350, 0), ImGuiCond_Always);
     ImGui::SetNextWindowBgAlpha(0.35f); // Transparent background
     //
     if (ImGui::Begin("EntityDisplay", nullptr, window_flags)) {

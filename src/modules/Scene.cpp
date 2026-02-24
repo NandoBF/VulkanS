@@ -53,6 +53,7 @@ void Scene::GetRenderableObjects(std::vector<RenderObject>& outObjects){
 
 
 void Scene::GetRenderableDebugObjects(std::vector<RenderObject>& outObjects){
+    if(!renderDebug) return;
     
     for(DebugEntity* e : debugEntities){
         if(!e->IsActive()) continue;
@@ -113,7 +114,7 @@ Entity* Scene::CastRay(const glm::vec3& rayOrigin, const glm::vec3& rayDir){
     ray.direction = rayDir;
     ray.invDirection = 1.0f / rayDir;
 
-    debugRays.push_back(ray);
+    if(renderDebug) debugRays.push_back(ray);
 
     for(auto& entity : entities) {
         if(!entity->IsActive()) continue;
@@ -144,6 +145,7 @@ void Scene::AddDebugRay(Ray ray){
 }
 
 void Scene::FlushLines(vk::CommandBuffer cmd){
+    if(!renderDebug) return;
     for (Ray r : debugRays) {
         lineBatcher->DrawRay(r.origin, r.direction, 100.0f, glm::vec3(1.0f));
     }
