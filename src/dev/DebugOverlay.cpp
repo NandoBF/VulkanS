@@ -1,7 +1,6 @@
 #include "dev/DebugOverlay.h"
-#include "Components.h"
 #include "GLFW/glfw3.h"
-#include "VulkanContext.h"
+#include "core/VulkanContext.h"
 #include "imgui.h"
 #include "imgui_impl_glfw.h"
 #include "imgui_impl_vulkan.h"
@@ -15,11 +14,10 @@
 // TODO: Load and Save Scene from/to memory
 // TODO: Add components to entity from UI
 
-
-
 const ImVec4 COLOR_GREEN = {.0, 1., .0, 1.};
 const ImVec4 COLOR_RED = {1., .0, .0, 1.};
 const ImVec4 COLOR_BLUE = {.0, .0, .1, 1.};
+const ImVec4 COLOR_YELLOW = {1., 1., .0, 1.};
 
 DebugOverlay::DebugOverlay(VulkanContext* vkC, GLFWwindow* window, Swapchain* swapchain)
 : vkContext(vkC), window(window), swapchain(swapchain){
@@ -84,8 +82,6 @@ DebugOverlay::DebugOverlay(VulkanContext* vkC, GLFWwindow* window, Swapchain* sw
     ImGui_ImplVulkan_Init(&init_info);
 
     ImVec4 clear_color = ImVec4(0.45f, 0.55f, 0.60f, 1.00f);
-
-    InitInspector();
 }
 
 void DebugOverlay::NewFrame(){
@@ -102,91 +98,6 @@ void DebugOverlay::NewFrame(){
     ImGui::NewFrame();
 }
 
-void DebugOverlay::DrawSceneEntities(Scene* scene){
-    if(scene == nullptr) return;
-
-    ImGuiWindowFlags window_flags = 
-        ImGuiWindowFlags_NoDecoration |
-        ImGuiWindowFlags_AlwaysAutoResize |
-        ImGuiWindowFlags_NoSavedSettings |
-        ImGuiWindowFlags_NoFocusOnAppearing | 
-        ImGuiWindowFlags_NoNav;
-
-    const float PAD = 10.0f;
-    const ImGuiViewport* viewport = ImGui::GetMainViewport();
-    ImVec2 work_pos = viewport->WorkPos;
-    ImVec2 work_size = viewport->WorkSize;
-    ImVec2 window_pos, window_pos_pivot;
-
-    window_pos.x = 350 + PAD;
-    window_pos.y = work_size.y / 2;
-    window_pos_pivot.x = 1.0f;
-    window_pos_pivot.y = 0.0f;
-
-    ImGui::SetNextWindowPos(window_pos, ImGuiCond_Always, window_pos_pivot);
-    ImGui::SetNextWindowSize(ImVec2(350, 0), ImGuiCond_Always);
-    ImGui::SetNextWindowBgAlpha(0.35f); // Transparent background
-
-    const std::vector<Entity*> sceneEntities = scene->GetEntities();
-
-    if (ImGui::Begin("Scene Entities", nullptr, window_flags)) {
-        int i = 0;
-        for(auto& entity : sceneEntities){
-            bool clicked = ImGui::Button(entity->getName().c_str());
-            if(clicked) scene->SelectEntity(entity);
-        }
-        ImGui::Separator();
-
-    }
-    ImGui::End();
-
-}
-
-void DebugOverlay::DrawEntityEditor(Entity* entity){
-    if(entity == nullptr) return;
-
-    ImGuiWindowFlags window_flags = 
-        ImGuiWindowFlags_NoDecoration |
-        ImGuiWindowFlags_AlwaysAutoResize |
-        ImGuiWindowFlags_NoSavedSettings |
-        ImGuiWindowFlags_NoFocusOnAppearing |
-        ImGuiWindowFlags_NoNav;
-    const float PAD = 10.0f;
-    const ImGuiViewport* viewport = ImGui::GetMainViewport();
-    ImVec2 work_pos = viewport->WorkPos;
-    ImVec2 work_size = viewport->WorkSize;
-    ImVec2 window_pos, window_pos_pivot;
-
-    window_pos.x = 350 + PAD;
-    window_pos.y = PAD;
-    window_pos_pivot.x = 1.0f;
-    window_pos_pivot.y = 0.0f;
-
-    ImGui::SetNextWindowPos(window_pos, ImGuiCond_Always, window_pos_pivot);
-    ImGui::SetNextWindowSize(ImVec2(350, 0), ImGuiCond_Always);
-    ImGui::SetNextWindowBgAlpha(0.35f); // Transparent background
-    //
-    if (ImGui::Begin("EntityDisplay", nullptr, window_flags)) {
-
-        ImGui::Text("Entity: ");
-        ImGui::SameLine();
-        ImGui::TextColored(COLOR_GREEN, "%s", entity->getName().c_str());
-        
-
-        ImGui::Separator();
-
-        const auto& components = entity->GetAllComponents();
-        for(const auto& [typeID, baseComponent] : entity->GetAllComponents()){
-            inspector->DrawComponentUI(typeID, baseComponent);
-        }
-
-        // if (ImGui::IsMousePosValid()) {
-        //      ImGui::Text("Mouse: (%.1f, %.1f)", ImGui::GetIO().MousePos.x, ImGui::GetIO().MousePos.y);
-        // }
-    }
-    ImGui::End();
-
-}
 
 void DebugOverlay::DrawFPSCounter(RenderStats renderStats){
     frameTimeSum += renderStats.deltaTime;
@@ -221,9 +132,9 @@ void DebugOverlay::DrawFPSCounter(RenderStats renderStats){
     
     if (ImGui::Begin("Performance Overlay", nullptr, window_flags)) {
         
-        ImVec4 fpsColor = (currentFPS >= 60.0f) ? ImVec4(0, 1, 0, 1) : // Green
-                          (currentFPS >= 30.0f) ? ImVec4(1, 1, 0, 1) : // Yellow
-                                                  ImVec4(1, 0, 0, 1);  // Red
+        ImVec4 fpsColor = (currentFPS >= 60.0f) ? COLOR_GREEN : 
+                          (currentFPS >= 30.0f) ? COLOR_YELLOW: 
+                                                  COLOR_RED;  
 
         ImGui::Text("FPS: ");
         ImGui::SameLine();
@@ -280,25 +191,3 @@ void DebugOverlay::Cleanup(){
 }
 
 
-
-
-
-
-void DebugOverlay::InitInspector(){
-
-    inspector->RegisterComponent<TransformComponent>("Transform", [](TransformComponent& transform){
-        ImGui::DragFloat3("Position", &transform.position.x, 0.1f);
-
-        // convert quaternion to euler
-        glm::vec3 euler = glm::degrees(glm::eulerAngles(transform.rotation));
-        if(ImGui::DragFloat3("Rotation", &euler.x, 0.1f)){
-            transform.rotation = glm::quat(glm::radians(euler));
-        }
-
-        ImGui::DragFloat3("Scale", &transform.scale.x, 0.1f);
-    });
-
-    
-    inspector->RegisterComponent<MeshComponent>("Mesh", [](MeshComponent& meshComp){
-    });
-}

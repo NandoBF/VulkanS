@@ -1,12 +1,5 @@
-#include <iostream>
 #include <memory>
-#include <unordered_map>
-#include <utility>
-#include <vector>
-
 #include "core/Components.h"
-#include "VulkanContext.h"
-#include "core/Resources.h"
 
 size_t ComponentTypeIDSystem::nextTypeID = 0;
 

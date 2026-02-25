@@ -1,9 +1,6 @@
 #include "modules/Scene.h"
-#include "Camera.h"
-#include "Components.h"
-#include "Resources.h"
-#include "VulkanContext.h"
-#include "VulkanUtils.h"
+#include "core/Components.h"
+#include "core/VulkanUtils.h"
 #include <limits>
 
 
@@ -150,4 +147,19 @@ void Scene::FlushLines(vk::CommandBuffer cmd){
         lineBatcher->DrawRay(r.origin, r.direction, 100.0f, glm::vec3(1.0f));
     }
     lineBatcher->Flush(cmd);
+}
+
+
+void Scene::RenderInterface(vk::CommandBuffer cmd){
+    interface->NewFrame();
+    Entity* entityClicked = interface->DrawSceneEntities(entities);
+    interface->DrawEntityEditor(selectedEntity);
+
+    if(entityClicked != nullptr) selectedEntity = entityClicked;
+}
+
+
+
+void Scene::AddInterface(GLFWwindow* window, Swapchain* swapchain){
+    interface = std::make_unique<SceneUI>(vkContext, window, swapchain);
 }

@@ -1,5 +1,5 @@
 #pragma once
-#include <memory>
+#include <cstddef>
 
 struct RenderStats {
     float deltaTime = 0.0f;

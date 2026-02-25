@@ -1,11 +1,10 @@
-#include "Engine.h"
-#include "Camera.h"
-#include "Components.h"
-#include "DebugOverlay.h"
+#include "core/Engine.h"
+#include "core/Camera.h"
+#include "core/Components.h"
+#include "dev/DebugOverlay.h"
 #include "GLFW/glfw3.h"
 #include "core/Resources.h"
 #include <iostream>
-#include <memory>
 #include <chrono>
 #include <thread>
 
@@ -107,8 +106,10 @@ void Engine::InitWindow(){
 
 Scene* Engine::CreateScene(){
     scenes.emplace_back(std::make_unique<Scene>(vkContext.get()));
+    Scene* newScene = scenes.back().get();
+    newScene->AddInterface(window, swapchain.get());
 
-    return scenes.back().get();
+    return newScene; 
 }
 
 

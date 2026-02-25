@@ -1,9 +1,9 @@
 #pragma once
 #define GLM_FORCE_DEPTH_ZERO_TO_ONE
 #define GLFW_INCLUDE_VULKAN
-#include "VulkanContext.h"
-#include "Swapchain.h"
-#include "Pipeline.h"
+#include "core/VulkanContext.h"
+#include "core/Swapchain.h"
+#include "core/Pipeline.h"
 #include "modules/Scene.h"
 #include "core/Resources.h"
 #include "dev/DebugOverlay.h"

@@ -1,7 +1,5 @@
 #pragma once
 #include <vector>
-#include "Pipeline.h"
-#include "glm/glm.hpp"
 #include "core/VulkanContext.h"
 #include "core/Resources.h"
 

@@ -1,17 +1,10 @@
-#include "Renderer.h"
-#include "DebugOverlay.h"
-#include "Swapchain.h"
-#include "VulkanContext.h"
-#include "glm/fwd.hpp"
-#include "core/Resources.h"
-#include "imgui.h"
-#include "modules/Scene.h"
-#include <iostream>
-#include <utility>
+#include "core/Renderer.h"
+#include "dev/DebugOverlay.h"
 #include <vulkan/vulkan_enums.hpp>
 #include <vulkan/vulkan_raii.hpp>
-#include <chrono>
 #include <vulkan/vulkan_structs.hpp>
+#include <iostream>
+#include <chrono>
 
 
 
@@ -133,10 +126,6 @@ void Renderer::Draw(GLFWwindow* window, RenderStats& renderStats, const ScenesVe
 
 
 void Renderer::UpdateUniformBuffer(uint32_t currentImage, glm::mat4 camView, glm::mat4 camProj){
-    static auto startTime = std::chrono::high_resolution_clock::now();
-    auto currentTime = std::chrono::high_resolution_clock::now();
-    float time = std::chrono::duration<float, std::chrono::seconds::period>(currentTime - startTime).count();
-
     //calculate here to prevent divide by zero
     float width = (float)swapchain->swapChainExtent.width;
     float height = (float)swapchain->swapChainExtent.height;
@@ -381,12 +370,11 @@ void Renderer::RecordCommandBuffer(std::vector<RenderObject> renderables, std::v
     commandBuffer.pushConstants(*pipeline->pipelineLayout, vk::ShaderStageFlagBits::eVertex, 0, proxy);
 
     scene->FlushLines(commandBuffer);
+    scene->RenderInterface(commandBuffer);
 
     if(debugOverlay){
         debugOverlay->NewFrame();
         debugOverlay->DrawFPSCounter(renderStats);
-        debugOverlay->DrawEntityEditor(scene->GetSelectedEntity());
-        debugOverlay->DrawSceneEntities(scene);
         debugOverlay->Render(commandBuffer);
     }
 

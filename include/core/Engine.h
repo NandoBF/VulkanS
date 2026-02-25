@@ -1,14 +1,11 @@
 #pragma once
-#include <algorithm>
 #include <chrono>
 #define GLFW_INCLUDE_VULKAN
 #define STB_IMAGE_IMPLEMENTATION
 #define GLM_FORCE_DEPTH_ZERO_TO_ONE
-#include "Renderer.h"
-#include "VulkanContext.h"
+#include "core/Renderer.h"
 #include "Swapchain.h"
 #include "modules/RenderTypes.h"
-#include "core/Camera.h"
 #include <memory>
 #include <GLFW/glfw3.h>
 

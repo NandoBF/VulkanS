@@ -1,6 +1,7 @@
 #pragma once
-#include "Components.h"
-#include "VulkanContext.h"
+#include "core/Components.h"
+#include "dev/SceneUI.h"
+#include "core/VulkanContext.h"
 #include "core/Resources.h"
 #include "dev/LineBatcher.h"
 #include "core/VulkanUtils.h"
@@ -21,6 +22,7 @@ struct RenderObject {
 class Scene {
 private:
     VulkanContext* vkContext;
+    std::unique_ptr<SceneUI> interface;
 
     std::vector<Entity*> entities;
     std::vector<DebugEntity*> debugEntities;
@@ -35,6 +37,9 @@ public:
     Scene(VulkanContext* vkC) : vkContext(vkC){ lineBatcher = std::make_unique<LineBatcher>(vkContext); }
 
     ~Scene() = default;
+
+    void AddInterface(GLFWwindow* window, Swapchain* swapchain);
+    void RenderInterface(vk::CommandBuffer cmd);
 
     /**
      * @brief Fills the vector outObjects with the objects to render

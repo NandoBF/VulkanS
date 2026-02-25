@@ -168,13 +168,13 @@ endfunction()
 
 target_include_directories(VulkanEngine PUBLIC 
     ${CMAKE_CURRENT_SOURCE_DIR}/include
-    ${CMAKE_CURRENT_SOURCE_DIR}/include/core
-    ${CMAKE_CURRENT_SOURCE_DIR}/include/dev
+    "${stb_SOURCE_DIR}"
+)
+
+target_include_directories(VulkanEngine PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/src/modules
     ${CMAKE_CURRENT_SOURCE_DIR}/src/dev
     ${CMAKE_CURRENT_SOURCE_DIR}/src
-    "${stb_SOURCE_DIR}"
-
 )
 
 target_link_libraries(VulkanEngine PUBLIC 

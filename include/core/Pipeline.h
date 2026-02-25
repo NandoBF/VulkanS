@@ -1,6 +1,6 @@
 #pragma once
-#include "Swapchain.h"
-#include "VulkanContext.h"
+#include "core/Swapchain.h"
+#include "core/VulkanContext.h"
 #include <vulkan/vulkan_raii.hpp>
 
 

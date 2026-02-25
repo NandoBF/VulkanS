@@ -1,6 +1,5 @@
 #include "core/Swapchain.h"
 #include "GLFW/glfw3.h"
-#include <iostream>
 #include <limits>
 #include <vulkan/vulkan_enums.hpp>
 #include <vulkan/vulkan_handles.hpp>
