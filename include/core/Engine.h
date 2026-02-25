@@ -10,20 +10,31 @@
 #include <GLFW/glfw3.h>
 
 
+// Basically just for memory management
+struct WindowSystem {
+    GLFWwindow* window;
+
+    ~WindowSystem(){
+        glfwDestroyWindow(window);
+        glfwTerminate();
+    }
+};
+
+
 class Engine {
 private:
     const int targetFrameRate = 60;
     RenderStats renderStats{};
-
+    WindowSystem windowSystem{};
     std::unique_ptr<VulkanContext> vkContext; 
+
+    std::unique_ptr<Renderer> renderer;
     std::unique_ptr<Swapchain> swapchain;
     std::unique_ptr<Pipeline> pipeline;
     std::unique_ptr<Pipeline> debugPipeline;
-    std::unique_ptr<Renderer> renderer;
 
     std::unique_ptr<ResourceManager> resourceManager;
 
-    GLFWwindow* window; // TODO: you know what
     void InitWindow();
 
     std::chrono::high_resolution_clock::time_point lastFrameTimePoint;
@@ -44,6 +55,8 @@ private:
 
 public:
     bool frameBufferResized;
+
+    ~Engine() = default;
 
     bool isRunning() const;
 

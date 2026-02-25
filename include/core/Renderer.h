@@ -1,4 +1,5 @@
 #pragma once
+#include "interface/UI.h"
 #define GLM_FORCE_DEPTH_ZERO_TO_ONE
 #define GLFW_INCLUDE_VULKAN
 #include "core/VulkanContext.h"
@@ -44,11 +45,12 @@ private:
     std::vector<vk::raii::DeviceMemory> uniformBuffersMemory;
     std::vector<void*> uniformBuffersMapped;
 
+    std::unique_ptr<UIInstance> ui_Instance;
+
     uint32_t currentFrame = 0;
     uint32_t MAX_FRAMES_IN_FLIGHT = 2;
 
-    // NOTE: This should be a unique_ptr
-    Texture* whiteTexture; // Fallback Texture
+    std::unique_ptr<Texture> whiteTexture; // Fallback Texture
 
     vk::raii::DescriptorSet whiteTextureDescriptorSet = nullptr;
 
@@ -78,6 +80,8 @@ public:
     bool frameBufferResized = false;
 
     Renderer(VulkanContext* vkC, Swapchain* sc, Pipeline* pipeline, Pipeline* debugPipeline);
+
+    ~Renderer() = default;
 
     void Draw(GLFWwindow* window, RenderStats& renderStats, const ScenesVector& scenes);
 };

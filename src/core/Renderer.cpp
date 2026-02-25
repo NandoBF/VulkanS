@@ -1,12 +1,11 @@
 #include "core/Renderer.h"
 #include "dev/DebugOverlay.h"
 #include "interface/UI.h"
+#include <memory>
 #include <vulkan/vulkan_enums.hpp>
 #include <vulkan/vulkan_raii.hpp>
 #include <vulkan/vulkan_structs.hpp>
 #include <iostream>
-#include <chrono>
-
 
 
 
@@ -27,6 +26,9 @@ Renderer::Renderer(VulkanContext* vkC, Swapchain* sc, Pipeline* pipeline, Pipeli
 void Renderer::Draw(GLFWwindow* window, RenderStats& renderStats, const ScenesVector& scenes){
     if(!debugOverlay){
          debugOverlay = new DebugOverlay();
+    }
+    if(!ui_Instance){
+        ui_Instance = std::make_unique<UIInstance>(vkContext, window, swapchain);
     }
 
     // Camera Things
@@ -373,13 +375,13 @@ void Renderer::RecordCommandBuffer(std::vector<RenderObject> renderables, std::v
     scene->FlushLines(commandBuffer);
 
     // UI Rendering
-    UIInstance::getInstance().NewFrame();
+    ui_Instance->NewFrame();
     scene->RenderInterface();
 
     if(debugOverlay){
         debugOverlay->DrawFPSCounter(renderStats);
     }
-    UIInstance::getInstance().Render(commandBuffer);
+    ui_Instance->Render(commandBuffer);
 
 
     commandBuffer.endRendering();
@@ -401,9 +403,8 @@ void Renderer::RecordCommandBuffer(std::vector<RenderObject> renderables, std::v
     commandBuffer.end();
 }
 
-// MEM: Creates Texture as pointer, dont forget to free (its only 1 texture so the problem is very minimal, but i dont like it, its pissing me off)
 void Renderer::CreateFallbackTexture(){
-    whiteTexture = new Texture("texture.jpg", vkContext);
+    whiteTexture = std::make_unique<Texture>("texture.jpg", vkContext);
     
     uint32_t whitePixel = 0xFFFFFFFF; 
     

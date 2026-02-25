@@ -14,7 +14,6 @@
 
 class UIInstance{
 private:
-    UIInstance(VulkanContext* vkC, GLFWwindow* window, Swapchain* swapchain);
     
     VulkanContext* vkContext;
     GLFWwindow* window;
@@ -23,23 +22,19 @@ private:
 
     void UploadFonts();
 
+
+public:
+
+    UIInstance(VulkanContext* vkC, GLFWwindow* window, Swapchain* swapchain);
+
     ~UIInstance(){
+        vkContext->device.waitIdle();
+
         ImGui_ImplVulkan_Shutdown();
         ImGui_ImplGlfw_Shutdown();
 
         ImGui::DestroyContext();
     }
-
-public:
-    static UIInstance& getInstance(VulkanContext* vkC = nullptr,
-                           GLFWwindow* window = nullptr,
-                           Swapchain* swapchain = nullptr){
-        static UIInstance instance{ vkC, window, swapchain };
-        return instance;
-    }
-
-    UIInstance(UIInstance const&) = delete;
-    void operator=(UIInstance const&) = delete;
 
     void Render(vk::CommandBuffer cmd);
     void NewFrame();

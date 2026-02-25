@@ -476,6 +476,10 @@ bool Mesh::DoUnload(){
     }
     textures.clear();
 
+    if(boundingBox.mesh){
+        delete boundingBox.mesh;
+        boundingBox.mesh = nullptr;
+    }
     return true;
 }
 

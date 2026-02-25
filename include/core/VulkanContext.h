@@ -33,16 +33,18 @@ private:
 
 
 public:
-
-    // Core
+    // Ensure correct order so that Vulkan doesnt shit itself
     vk::raii::Context context;
     vk::raii::Instance instance = nullptr;
-    vk::raii::DebugUtilsMessengerEXT debugMessenger = nullptr;
-    vk::raii::SurfaceKHR surface                    = nullptr;
 
     // Device
     vk::raii::Device device = nullptr;   // Reference to the logical device 
     vk::raii::PhysicalDevice physicalDevice = nullptr; // for mallocs
+
+    // Core
+    vk::raii::DebugUtilsMessengerEXT debugMessenger = nullptr;
+    vk::raii::SurfaceKHR surface                    = nullptr;
+
     
     // Queue
     vk::raii::Queue graphicsQueue = nullptr;

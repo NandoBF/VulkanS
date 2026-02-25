@@ -21,26 +21,25 @@ void Engine::Init(){
     InitWindow();
 
     vkContext = std::make_unique<VulkanContext>();
-    vkContext->Init(window);
+    vkContext->Init(windowSystem.window);
 
-    glfwSetInputMode(window, GLFW_CURSOR, GLFW_CURSOR_NORMAL);
-    glfwSetCursorPosCallback(window, mouse_callback);
-    glfwSetMouseButtonCallback(window, mouse_button_callback);
+    glfwSetInputMode(windowSystem.window, GLFW_CURSOR, GLFW_CURSOR_NORMAL);
+    glfwSetCursorPosCallback(windowSystem.window, mouse_callback);
+    glfwSetMouseButtonCallback(windowSystem.window, mouse_button_callback);
 
-    swapchain = std::make_unique<Swapchain>(vkContext.get(), window);
+    swapchain = std::make_unique<Swapchain>(vkContext.get(), windowSystem.window);
     pipeline = std::make_unique<Pipeline>(vkContext.get(), swapchain.get());
     debugPipeline = std::make_unique<Pipeline>(vkContext.get(), swapchain.get(), true);
     renderer = std::make_unique<Renderer>(vkContext.get(), swapchain.get(), pipeline.get(), debugPipeline.get());
 
     resourceManager = std::make_unique<ResourceManager>(vkContext.get());
-    UIInstance::getInstance(vkContext.get(), window, swapchain.get());
 
     std::cout << "Finished Init!" << std::endl;
 }
 
 
 bool Engine::isRunning() const {
-    return !glfwWindowShouldClose(window);
+    return !glfwWindowShouldClose(windowSystem.window);
 }
 
 
@@ -71,7 +70,7 @@ void Engine::EndFrame(){
     }
 
 
-    renderer->Draw(window, renderStats, scenes);
+    renderer->Draw(windowSystem.window, renderStats, scenes);
 
 
     auto endTime = std::chrono::high_resolution_clock::now();
@@ -86,9 +85,6 @@ void Engine::EndFrame(){
 // TODO: DO THIS
 void Engine::Cleanup(){
     vkContext->device.waitIdle();
-
-    //glfwDestroyWindow(window);
-    //glfwTerminate();
 }
 
 
@@ -100,9 +96,9 @@ void Engine::InitWindow(){
     glfwWindowHint(GLFW_RESIZABLE, GLFW_TRUE);
     glfwWindowHint(GLFW_DECORATED, GLFW_TRUE);
 
-    window = glfwCreateWindow(WIDTH, HEIGHT, "Vulkan", nullptr, nullptr);
-    glfwSetWindowUserPointer(window, this);
-    glfwSetFramebufferSizeCallback(window, framebufferResizeCallback);
+    windowSystem.window = glfwCreateWindow(WIDTH, HEIGHT, "Vulkan", nullptr, nullptr);
+    glfwSetWindowUserPointer(windowSystem.window, this);
+    glfwSetFramebufferSizeCallback(windowSystem.window, framebufferResizeCallback);
 }
 
 Scene* Engine::CreateScene(){
@@ -123,23 +119,23 @@ Scene* Engine::GetScene(){
 
 
 void Engine::ProcessInput(float deltaTime){
-    if(glfwGetKey(window, GLFW_KEY_ESCAPE) == GLFW_PRESS)
-        glfwSetWindowShouldClose(window, true);
+    if(glfwGetKey(windowSystem.window, GLFW_KEY_ESCAPE) == GLFW_PRESS)
+        glfwSetWindowShouldClose(windowSystem.window, true);
 
     float move = 2.5f;
     auto [camComp, transComp] = scenes[0]->GetActiveCamera();
     Camera* cam = camComp->GetHandle();
-    if(glfwGetKey(window, GLFW_KEY_W) == GLFW_PRESS)
+    if(glfwGetKey(windowSystem.window, GLFW_KEY_W) == GLFW_PRESS)
         transComp->position +=  cam->Front * move * deltaTime; 
-    if(glfwGetKey(window, GLFW_KEY_S) == GLFW_PRESS)
+    if(glfwGetKey(windowSystem.window, GLFW_KEY_S) == GLFW_PRESS)
         transComp->position -= cam->Front * move * deltaTime;
-    if(glfwGetKey(window, GLFW_KEY_D) == GLFW_PRESS)
+    if(glfwGetKey(windowSystem.window, GLFW_KEY_D) == GLFW_PRESS)
         transComp->position += cam->Right * move * deltaTime;
-    if(glfwGetKey(window, GLFW_KEY_A) == GLFW_PRESS)
+    if(glfwGetKey(windowSystem.window, GLFW_KEY_A) == GLFW_PRESS)
         transComp->position -= cam->Right * move * deltaTime;
-    if(glfwGetKey(window, GLFW_KEY_SPACE) == GLFW_PRESS)
+    if(glfwGetKey(windowSystem.window, GLFW_KEY_SPACE) == GLFW_PRESS)
         transComp->position += cam->WorldUp * move * deltaTime;
-    if(glfwGetKey(window, GLFW_KEY_C) == GLFW_PRESS)
+    if(glfwGetKey(windowSystem.window, GLFW_KEY_C) == GLFW_PRESS)
         transComp->position -= cam->WorldUp * move * deltaTime;
     cam->dirtyView = true;
 }

@@ -33,6 +33,7 @@ public:
     uint32_t minImageCount;
 
     Swapchain(VulkanContext* vkContext, GLFWwindow* window);
+    ~Swapchain() = default;
 
     void Recreate(GLFWwindow* window);
     void Cleanup();

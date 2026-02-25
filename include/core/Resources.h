@@ -94,6 +94,8 @@ public:
 
 class ResourceManager {
 private:
+    VulkanContext* vkContext;
+
     std::unordered_map<std::type_index, std::unordered_map<std::string, std::shared_ptr<Resource>>> resources;
 
     struct ResourceData {
@@ -103,9 +105,11 @@ private:
 
     std::unordered_map<std::type_index, std::unordered_map<std::string, ResourceData>> refCounts;
 
-    VulkanContext* vkContext;
 public:
     ResourceManager(VulkanContext* vkC) : vkContext(vkC){}
+    ~ResourceManager(){
+        UnloadAll();
+    }
     
     template<typename T, typename... Args>
     ResourceHandle<T> Load(const std::string& resourceID, Args&&... args);
@@ -131,10 +135,10 @@ private:
     bool CreateImageFromStagingBuffer(vk::Format format, vk::raii::Buffer& stagingBuffer);
 
 public:
-    vk::raii::Image image           = nullptr;  // GPU image
     vk::raii::DeviceMemory memory   = nullptr;  // GPU malloc
     vk::DeviceSize offset;          // Offset within the memory
     vk::raii::ImageView imageView   = nullptr;  // Shader view
+    vk::raii::Image image           = nullptr;  // GPU image
     vk::raii::Sampler sampler       = nullptr;  // Sampling config 
 
     int width = 0;
@@ -146,9 +150,7 @@ public:
     explicit Texture(const std::string& id, VulkanContext* vkC) 
     : Resource(id), vkContext(vkC){}
 
-    ~Texture() override {
-        Unload();
-    }
+    ~Texture() = default; 
 
     bool DoLoad() override;
     bool DoUnload() override;
@@ -200,7 +202,7 @@ private:
     vk::DeviceSize iBSize                   ;
     uint32_t indexCount                     = 0;
 
-    std::vector<Texture*> textures; // NOTE: Its probably better to use unique_ptr
+    std::vector<Texture*> textures; 
     std::vector<SubMesh> subMeshes;
     BoundingBox boundingBox{};
 

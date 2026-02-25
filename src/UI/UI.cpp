@@ -64,7 +64,7 @@ UIInstance::UIInstance(VulkanContext* vkC, GLFWwindow* window, Swapchain* swapch
 
     ImGui_ImplVulkan_Init(&init_info);
 
-    ImVec4 clear_color = ImVec4(0.45f, 0.55f, 0.60f, 1.00f);
+    ImVec4 clear_color = ImVec4(0.45f, 0.55f, 0.60f, 1.00f); // random bullshit go!
 }
 
 
