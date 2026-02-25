@@ -1,5 +1,6 @@
 #include "core/Renderer.h"
 #include "dev/DebugOverlay.h"
+#include "interface/UI.h"
 #include <vulkan/vulkan_enums.hpp>
 #include <vulkan/vulkan_raii.hpp>
 #include <vulkan/vulkan_structs.hpp>
@@ -25,7 +26,7 @@ Renderer::Renderer(VulkanContext* vkC, Swapchain* sc, Pipeline* pipeline, Pipeli
 
 void Renderer::Draw(GLFWwindow* window, RenderStats& renderStats, const ScenesVector& scenes){
     if(!debugOverlay){
-         debugOverlay = new DebugOverlay(vkContext, window, swapchain);
+         debugOverlay = new DebugOverlay();
     }
 
     // Camera Things
@@ -370,13 +371,15 @@ void Renderer::RecordCommandBuffer(std::vector<RenderObject> renderables, std::v
     commandBuffer.pushConstants(*pipeline->pipelineLayout, vk::ShaderStageFlagBits::eVertex, 0, proxy);
 
     scene->FlushLines(commandBuffer);
-    scene->RenderInterface(commandBuffer);
+
+    // UI Rendering
+    UIInstance::getInstance().NewFrame();
+    scene->RenderInterface();
 
     if(debugOverlay){
-        debugOverlay->NewFrame();
         debugOverlay->DrawFPSCounter(renderStats);
-        debugOverlay->Render(commandBuffer);
     }
+    UIInstance::getInstance().Render(commandBuffer);
 
 
     commandBuffer.endRendering();

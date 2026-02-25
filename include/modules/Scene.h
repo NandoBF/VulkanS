@@ -38,8 +38,8 @@ public:
 
     ~Scene() = default;
 
-    void AddInterface(GLFWwindow* window, Swapchain* swapchain);
-    void RenderInterface(vk::CommandBuffer cmd);
+    void AddInterface();
+    void RenderInterface();
 
     /**
      * @brief Fills the vector outObjects with the objects to render

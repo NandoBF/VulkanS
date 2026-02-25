@@ -150,16 +150,14 @@ void Scene::FlushLines(vk::CommandBuffer cmd){
 }
 
 
-void Scene::RenderInterface(vk::CommandBuffer cmd){
-    interface->NewFrame();
+void Scene::RenderInterface(){
     Entity* entityClicked = interface->DrawSceneEntities(entities);
     interface->DrawEntityEditor(selectedEntity);
-
     if(entityClicked != nullptr) selectedEntity = entityClicked;
 }
 
 
 
-void Scene::AddInterface(GLFWwindow* window, Swapchain* swapchain){
-    interface = std::make_unique<SceneUI>(vkContext, window, swapchain);
+void Scene::AddInterface(){
+    interface = std::make_unique<SceneUI>();
 }

@@ -1,6 +1,7 @@
 #include "core/Engine.h"
 #include "core/Camera.h"
 #include "core/Components.h"
+#include "interface/UI.h"
 #include "dev/DebugOverlay.h"
 #include "GLFW/glfw3.h"
 #include "core/Resources.h"
@@ -32,7 +33,7 @@ void Engine::Init(){
     renderer = std::make_unique<Renderer>(vkContext.get(), swapchain.get(), pipeline.get(), debugPipeline.get());
 
     resourceManager = std::make_unique<ResourceManager>(vkContext.get());
-
+    UIInstance::getInstance(vkContext.get(), window, swapchain.get());
 
     std::cout << "Finished Init!" << std::endl;
 }
@@ -107,7 +108,7 @@ void Engine::InitWindow(){
 Scene* Engine::CreateScene(){
     scenes.emplace_back(std::make_unique<Scene>(vkContext.get()));
     Scene* newScene = scenes.back().get();
-    newScene->AddInterface(window, swapchain.get());
+    newScene->AddInterface();
 
     return newScene; 
 }

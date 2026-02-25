@@ -1,6 +1,6 @@
 #pragma once
 #include "core/Components.h"
-#include "core/VulkanContext.h"
+#include "interface/UI.h"
 #include <imgui.h>
 #include <imgui_impl_glfw.h>
 #include <imgui_impl_vulkan.h>
@@ -47,25 +47,16 @@ public:
 
 class SceneUI {
 private:
-    VulkanContext* vkContext;
-    Swapchain* swapchain;
-    GLFWwindow* window;
-
     std::unique_ptr<Inspector> inspector = std::make_unique<Inspector>();
-    vk::raii::DescriptorPool imguiPool = nullptr;
 
     void InitInspector();
     bool IsMouseOverWindow(){ return ImGui::GetIO().WantCaptureMouse; }
 
 public:
-    SceneUI(VulkanContext* vkC, GLFWwindow* window, Swapchain* swapchain);
-
+    SceneUI(){InitInspector();};
     ~SceneUI() = default;
     void DrawEntityEditor(Entity* entity);
     Entity* DrawSceneEntities(const std::vector<Entity*> sceneEntities);
-    void NewFrame();
-    void Cleanup();
-    void Render(vk::CommandBuffer cmd);
 };
 
 
