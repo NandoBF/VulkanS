@@ -34,6 +34,8 @@ public:
     bool renderDebug = false;
     Scene(VulkanContext* vkC) : vkContext(vkC){ lineBatcher = std::make_unique<LineBatcher>(vkContext); }
 
+    ~Scene() = default;
+
     /**
      * @brief Fills the vector outObjects with the objects to render
      *

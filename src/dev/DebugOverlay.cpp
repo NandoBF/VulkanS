@@ -12,7 +12,6 @@
 #include <vulkan/vulkan_raii.hpp>
 
 
-// TODO: View all entities in scene
 // TODO: Load and Save Scene from/to memory
 // TODO: Add components to entity from UI
 

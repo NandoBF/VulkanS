@@ -9,6 +9,9 @@
 #include <chrono>
 #include <thread>
 
+
+// FIX: High VRAM USAGE
+
 constexpr uint32_t WIDTH = 800;
 constexpr uint32_t HEIGHT = 800;
 

@@ -1,7 +1,6 @@
 #include "Components.h"
 #include "Engine.h"
 #include "glm/fwd.hpp"
-#include <array>
 #include <cstdlib>
 #include <exception>
 #include <iostream>
@@ -10,14 +9,14 @@
 
 int main(void) {
     int entityNum = 5;
-    Entity* entities[5];
+    Entity* entities[entityNum];
 
     try{
         Engine engine = Engine();
         engine.Init();
         ResourceManager* resManager = engine.GetResourceManager();
 
-        ResourceHandle<Mesh> carMeshH = resManager->Load<Mesh>("gtr.glb");
+        ResourceHandle<Mesh> carMeshH = resManager->Load<Mesh>("commodore64.glb");
 
         Scene* mainScene = engine.CreateScene();
 
